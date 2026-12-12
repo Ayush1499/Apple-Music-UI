@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Apple Music Fullscreen UI (Optimized)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css" rel="stylesheet" />
+
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      background-color: #121214;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* GPU-accelerated lightweight transform (No heavy blur recalculation) */
+    @keyframes waveMeshOne {
+      0%, 100% { transform: translate3d(-5%, -4%, 0) scale(1.1); }
+      50%      { transform: translate3d(5%, 4%, 0) scale(1.18); }
+    }
+
+    @keyframes waveMeshTwo {
+      0%, 100% { transform: translate3d(6%, 5%, 0) scale(1.15); }
+      50%      { transform: translate3d(-6%, -4%, 0) scale(1.08); }
+    }
+
+    .gpu-wave-1 {
+      will-change: transform;
+      animation: waveMeshOne 16s ease-in-out infinite;
+    }
+
+    .gpu-wave-2 {
+      will-change: transform;
+      animation: waveMeshTwo 22s ease-in-out infinite;
+    }
+
+    .lyrics-scroll::-webkit-scrollbar { width: 6px; }
+    .lyrics-scroll::-webkit-scrollbar-track { background: transparent; }
+    .lyrics-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.18);
+      border-radius: 9999px;
+    }
+
+    input[type="range"].apple-range {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].apple-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 9999px;
+      background: #ffffff;
+    }
+  </style>
+</head>
+<body class="relative min-h-dvh w-screen text-white flex flex-col">
+
+  <!-- LIGHTWEIGHT DYNAMIC COLOR WAVE BACKGROUND (Zero GPU Overload) -->
+  <div class="fixed inset-0 -z-10 overflow-hidden pointer-events-none bg-[#121214]">
+    <div id="waveLayer1" class="absolute inset-0 gpu-wave-1 transition-all duration-1000"></div>
+    <div id="waveLayer2" class="absolute inset-0 gpu-wave-2 transition-all duration-1000"></div>
+    <div class="absolute inset-0 bg-black/35"></div>
+  </div>
+
+  <!-- Top-Right Window Controls -->
+  <header class="fixed top-4 right-5 flex items-center gap-3 text-white/60 z-30">
+    <button id="fullscreenBtn" class="w-7 h-7 rounded-full hover:bg-white/10 hover:text-white flex items-center justify-center transition" title="Toggle Fullscreen">
+      <i class="ri-fullscreen-exit-line text-sm"></i>
+    </button>
+    <button class="w-7 h-7 rounded-full hover:bg-white/10 hover:text-white flex items-center justify-center transition" title="Close">
+      <i class="ri-close-line text-base"></i>
+    </button>
+  </header>
+
+  <!-- Main Stage -->
+  <main class="flex-1 w-full max-w-6xl mx-auto px-6 flex flex-col lg:flex-row items-center justify-center gap-12 lg:gap-20 transition-all duration-500">
+    <section class="flex flex-col items-center w-full max-w-[360px] shrink-0">
+      <div class="w-[300px] h-[300px] sm:w-[345px] sm:h-[345px] rounded-xl overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.65)] ring-1 ring-white/15 mb-6">
+        <img
+          id="albumCover"
+          crossorigin="anonymous"
+          src="https://images.unsplash.com/photo-1518895949257-7621c3c786d7?q=80&w=600&auto=format&fit=crop"
+          alt="Album Cover"
+          class="w-full h-full object-cover"
+        />
+      </div>
+
+      <div class="text-center w-full mb-4">
+        <h1 id="trackTitle" class="text-[17px] font-semibold tracking-tight text-white">Midnight Bloom</h1>
+        <p id="trackArtist" class="text-[14px] text-white/55 mt-0.5">Suprafive &amp; NESCO — Midnight Bloom - Single</p>
+        <div class="inline-flex items-center gap-1 mt-2 px-2 py-0.5 rounded bg-white/[0.08] text-[10px] font-medium text-white/65">
+          <i class="ri-sound-module-line text-xs"></i>
+          <span>Lossless</span>
+        </div>
+      </div>
+
+      <!-- Scrubber -->
+      <div class="w-full flex items-center gap-2.5 mb-4">
+        <span id="elapsedTime" class="text-[11px] font-medium tabular-nums text-white/55 w-8 text-right">0:48</span>
+        <div id="scrubberWrapper" class="relative flex-1 h-4 flex items-center group cursor-pointer">
+          <div class="w-full h-[3px] group-hover:h-[5px] bg-white/20 rounded-full overflow-hidden transition-all">
+            <div id="progressFill" class="h-full bg-white/85 group-hover:bg-white rounded-full w-[18%]"></div>
+          </div>
+          <div id="progressThumb" style="left: 18%" class="absolute -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-white shadow opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+          <input id="progressSlider" type="range" min="0" max="100" step="0.1" value="18" class="apple-range absolute inset-0 w-full h-full opacity-0" />
+        </div>
+        <span id="remainingTime" class="text-[11px] font-medium tabular-nums text-white/55 w-9 text-left">-3:36</span>
+      </div>
+
+      <!-- Controls -->
+      <div class="w-full flex items-center justify-between relative pt-1">
+        <div class="flex items-center gap-2 text-white/65">
+          <div class="flex items-center gap-1.5 group">
+            <button id="volumeBtn" class="hover:text-white transition p-1"><i id="volumeIcon" class="ri-volume-up-fill text-base"></i></button>
+            <div class="w-0 overflow-hidden group-hover:w-20 transition-all duration-300 flex items-center gap-1.5">
+              <div class="relative w-14 h-1 bg-white/25 rounded-full flex items-center">
+                <div id="volumeFill" class="h-full bg-white rounded-full w-full"></div>
+                <input id="volumeSlider" type="range" min="0" max="100" value="100" class="apple-range absolute inset-0 w-full h-full opacity-0" />
+              </div>
+              <span id="volumeValue" class="text-[10px] tabular-nums text-white/70">100</span>
+            </div>
+          </div>
+
+          <div class="relative">
+            <button id="moreBtn" class="hover:text-white transition p-1"><i class="ri-more-fill text-base"></i></button>
+            <div id="contextMenu" class="hidden absolute left-0 bottom-9 w-52 bg-[#252528]/95 border border-white/15 rounded-xl py-1.5 shadow-2xl text-[12px] text-white/90 z-40">
+              <button class="w-full px-3.5 py-1.5 text-left hover:bg-white/10">Add to Library</button>
+              <button class="w-full px-3.5 py-1.5 text-left hover:bg-white/10">Add to New Playlist</button>
+              <button class="w-full px-3.5 py-1.5 text-left hover:bg-white/10">Create Station</button>
+              <button id="favoriteBtn" class="w-full px-3.5 py-1.5 text-left hover:bg-white/10 flex items-center justify-between">
+                <span>Favorite</span><i id="favHeart" class="ri-heart-line text-white/50"></i>
+              </button>
+              <div class="my-1 border-t border-white/10"></div>
+              <button id="copyTrackBtn" class="w-full px-3.5 py-1.5 text-left hover:bg-white/10 flex items-center justify-between">
+                <span>Copy</span><span class="text-[10px] text-white/40">Ctrl+C</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-5">
+          <button id="prevBtn" class="text-white/75 hover:text-white active:scale-90 transition"><i class="ri-rewind-fill text-xl"></i></button>
+          <button id="playPauseBtn" class="text-white hover:scale-105 active:scale-95 transition"><i id="playPauseIcon" class="ri-play-fill text-2xl"></i></button>
+          <button id="nextBtn" class="text-white/75 hover:text-white active:scale-90 transition"><i class="ri-speed-fill text-xl"></i></button>
+        </div>
+
+        <button id="lyricsToggleBtn" class="w-7 h-7 rounded-md flex items-center justify-center text-white/65 hover:text-white transition" title="Toggle Lyrics">
+          <i class="ri-chat-quote-line text-base"></i>
+        </button>
+      </div>
+    </section>
+
+    <!-- Split Lyrics Panel -->
+    <section id="lyricsPanel" class="hidden w-full max-w-lg h-[62vh] overflow-y-auto lyrics-scroll pr-4 space-y-5">
+      <div id="lyricsContainer" class="space-y-5 py-6"></div>
+      <p id="writtenByText" class="text-xs font-medium text-white/45 pt-4 pb-10">Written By: Suprafive &amp; NESCO</p>
+    </section>
+  </main>
+
+ <script>
+  // Saare gaano ka data: title, artist, duration, cover image, audio link, aur time-synced lyrics
+  const songs = [
+    {
+      title: "Casa_Tupka_Anthemo",
+      artist: "Yo Yo Honey Singh",
+      writtenBy: "Written: Yo Yo Honey Singh",
+      duration: 264,
+      cover: "./Casa-Tupka-Anthemo.webp",
+      fallbackColors: ["rgba(180, 60, 90, 0.45)", "rgba(85, 45, 110, 0.4)"],
+      audio: "https://cdnsongs.com/music/data/Single_Track/202609/Casa_Tupka_Anthemo/128/Casa_Tupka_Anthemo_1.mp3",
+      lyrics: [
+        { time: 10, text: "Shadows fading softly into amber light" },
+        { time: 28, text: "Every quiet signal pulls us through the night" },
+        { time: 48, text: "Drifting past the static on an open frequency" },
+        { time: 72, text: "Nothing left to question when the rhythm sets us free" },
+        { time: 95, text: "Keep the tempo steady as the city slows" },
+        { time: 118, text: "Waves of silver echo where the current flows" },
+        { time: 142, text: "No need to rush tomorrow, let the moment stay" },
+        { time: 168, text: "Underneath the neon till the break of day" }
+      ]
+    },
+    {
+      title: "Crimson Horizon",
+      artist: "Velvet Echo — Nocturne EP",
+      writtenBy: "Written By: Nocturne EP",
+      duration: 215,
+      cover: "https://images.unsplash.com/photo-1557672172-298e090bd0f1?q=80&w=600&auto=format&fit=crop",
+      fallbackColors: ["rgba(210, 55, 70, 0.45)", "rgba(45, 80, 130, 0.4)"],
+      audio: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3",
+      lyrics: [
+        { time: 12, text: "Walking through the embers of a fading dream" },
+        { time: 36, text: "Reflections on the water in a crimson stream" },
+        { time: 64, text: "Every single heartbeat finding its own sound" },
+        { time: 98, text: "Floating above the gravity that held us down" }
+      ]
+    },
+    {
+      title: "Love Dose",
+      artist: "Yo Yo Honey Singh",
+      writtenBy: "Written By: Yo Yo Honey Singh",
+      duration: 293,
+      cover: "./love_dose.webp",
+      fallbackColors: ["rgba(210, 55, 70, 0.45)", "rgba(45, 80, 130, 0.4)"],
+      audio: "https://cdnsongs.com/mrisky/data3/Punjabi_Single/201511/Love_Dose_Extended/128/Love_Dose_Extended.mp3",
+      lyrics: [
+        { time: 12, text: "Walking through the embers of a fading dream" },
+        { time: 36, text: "Reflections on the water in a crimson stream" },
+        { time: 64, text: "Every single heartbeat finding its own sound" },
+        { time: 98, text: "Floating above the gravity that held us down" }
+      ]
+    },
+    {
+      title: "Party_With_The_Bhoothnath",
+      artist: "Yo Yo Honey Singh",
+      writtenBy: "Written By: Yo Yo Honey Singh",
+      duration: 276,
+      cover: "./party_with_bhoothnath.jpg",
+      fallbackColors: ["rgba(210, 55, 70, 0.45)", "rgba(45, 80, 130, 0.4)"],
+      audio: "https://cdnsongs.com/mrisky/data3/Punjabi_Single/201511/Party_With_The_Bhoothnath/128/Party_With_The_Bhoothnath.mp3",
+      lyrics: [
+        { time: 12, text: "Walking through the embers of a fading dream" },
+        { time: 36, text: "Reflections on the water in a crimson stream" },
+        { time: 64, text: "Every single heartbeat finding its own sound" },
+        { time: 98, text: "Floating above the gravity that held us down" }
+      ]
+    },
+    {
+      title: "Paris_Ka_Trip",
+      artist: "Yo Yo Honey Singh",
+      writtenBy: "Written By: Yo Yo Honey Singh",
+      duration: 196,
+      cover: "./Paris-Ka-Trip.webp",
+      fallbackColors: ["rgba(210, 55, 70, 0.45)", "rgba(45, 80, 130, 0.4)"],
+      audio: "https://cdnsongs.com/music/data/Single_Track/202210/Paris_Ka_Trip/128/Paris_Ka_Trip_1.mp3",
+      lyrics: [
+        { time: 12, text: "Walking through the embers of a fading dream" },
+        { time: 36, text: "Reflections on the water in a crimson stream" },
+        { time: 64, text: "Every single heartbeat finding its own sound" },
+        { time: 98, text: "Floating above the gravity that held us down" }
+      ]
+    },
+  ];
+
+  // Browser ka built-in HTML5 Audio player object banaya
+  const audio = new Audio();
+  // Abhi kaunsa gaana chal raha hai uska index store karne ke liye
+  let currentIdx = 0;
+  // Gaana play ho raha hai ya pause hai uska status track karne ke liye
+  let isPlaying = false;
+  // Lyrics panel khula hai ya band hai uska status track karne ke liye
+  let isLyricsOpen = false;
+  // User abhi progress slider drag kar raha hai ya nahi yeh check karne ke liye
+  let isScrubbing = false;
+
+  // HTML ke saare zaroori elements ko ID ke through JS variables mein pakad rahe hain
+  const waveLayer1 = document.getElementById("waveLayer1");
+  const waveLayer2 = document.getElementById("waveLayer2");
+  const albumCover = document.getElementById("albumCover");
+  const trackTitle = document.getElementById("trackTitle");
+  const trackArtist = document.getElementById("trackArtist");
+  const progressSlider = document.getElementById("progressSlider");
+  const progressFill = document.getElementById("progressFill");
+  const progressThumb = document.getElementById("progressThumb");
+  const scrubberWrapper = document.getElementById("scrubberWrapper");
+  const elapsedTimeEl = document.getElementById("elapsedTime");
+  const remainingTimeEl = document.getElementById("remainingTime");
+  const playPauseBtn = document.getElementById("playPauseBtn");
+  const playPauseIcon = document.getElementById("playPauseIcon");
+  const prevBtn = document.getElementById("prevBtn");
+  const nextBtn = document.getElementById("nextBtn");
+  const volumeSlider = document.getElementById("volumeSlider");
+  const volumeFill = document.getElementById("volumeFill");
+  const volumeValue = document.getElementById("volumeValue");
+  const volumeBtn = document.getElementById("volumeBtn");
+  const volumeIcon = document.getElementById("volumeIcon");
+  const moreBtn = document.getElementById("moreBtn");
+  const contextMenu = document.getElementById("contextMenu");
+  const lyricsToggleBtn = document.getElementById("lyricsToggleBtn");
+  const lyricsPanel = document.getElementById("lyricsPanel");
+  const lyricsContainer = document.getElementById("lyricsContainer");
+  const writtenByText = document.getElementById("writtenByText");
+  const fullscreenBtn = document.getElementById("fullscreenBtn");
+
+  // Chhote 4x4 canvas par album cover draw karke 2 main colors nikaalne ka function (GPU-friendly)
+  function updateAmbientWaveFromImage(imgEl, fallbacks) {
+    try {
+      // Ek invisible canvas element banaya
+      const canvas = document.createElement("canvas");
+      // Canvas ki width aur height sirf 4x4 pixel rakhi taaki laptop par load na pade
+      canvas.width = 4;
+      canvas.height = 4;
+      // 2D drawing context liya
+      const ctx = canvas.getContext("2d");
+      // Album image ko 4x4 size mein chhota karke canvas par draw kiya
+      ctx.drawImage(imgEl, 0, 0, 4, 4);
+      // Canvas ke pixels ka RGBA color array nikaala
+      const data = ctx.getImageData(0, 0, 4, 4).data;
+      // Pehle corner ke pixel se pehla dominant color banaya
+      const c1 = `rgba(${data[0]}, ${data[1]}, ${data[2]}, 0.5)`;
+      // Beech ke pixel se doosra dominant color banaya
+      const c2 = `rgba(${data[40]}, ${data[41]}, ${data[42]}, 0.45)`;
+      // Dono background wave layers par wahi extracted radial-gradient colors apply kar diye
+      waveLayer1.style.background = `radial-gradient(circle at 30% 35%, ${c1}, transparent 60%)`;
+      waveLayer2.style.background = `radial-gradient(circle at 72% 68%, ${c2}, transparent 62%)`;
+    } catch {
+      // Agar image security (CORS) ki wajah se read na ho paye toh fallback colors laga do
+      waveLayer1.style.background = `radial-gradient(circle at 30% 35%, ${fallbacks[0]}, transparent 60%)`;
+      waveLayer2.style.background = `radial-gradient(circle at 72% 68%, ${fallbacks[1]}, transparent 62%)`;
+    }
+  }
+
+  // Seconds ko "M:SS" format (jaise 65 -> "1:05") mein badalne ka helper function
+  function formatTime(sec) {
+    // Agar value invalid ya 0 se kam ho toh 0 maan lo
+    if (isNaN(sec) || sec < 0) sec = 0;
+    // Total minutes nikaale
+    const m = Math.floor(sec / 60);
+    // Bache hue seconds nikaale
+    const s = Math.floor(sec % 60);
+    // Agar seconds 10 se kam hain toh aage '0' lagakar return kiya
+    return `${m}:${s < 10 ? "0" : ""}${s}`;
+  }
+
+  // Naya gaana load karne, UI update karne aur lyrics render karne ka main function
+  function loadSong(index, startTime = 0) {
+    // Circular index nikala taaki last gaane ke baad wapas pehla gaana aaye
+    currentIdx = (index + songs.length) % songs.length;
+    // Current gaane ka object nikala
+    const song = songs[currentIdx];
+
+    // Title, artist aur songwriter ka text update kiya
+    trackTitle.textContent = song.title;
+    trackArtist.textContent = song.artist;
+    writtenByText.textContent = song.writtenBy;
+
+    // Cover image load hone ke baad background wave ka color update karne ka listener lagaya
+    albumCover.onload = () => updateAmbientWaveFromImage(albumCover, song.fallbackColors);
+    // Album cover ka image source set kiya
+    albumCover.src = song.cover;
+
+    // Audio player mein naye gaane ka MP3 link set karke load kiya
+    audio.src = song.audio;
+    audio.load();
+
+    // Saari lyrics lines ko clickable <p> tags mein convert karke panel mein inject kiya
+    lyricsContainer.innerHTML = song.lyrics
+      .map((l) => `<p data-time="${l.time}" onclick="seekToLyric(${l.time})" class="lyric-line text-2xl sm:text-[26px] font-bold leading-snug text-white/40 hover:text-white cursor-pointer transition-colors duration-300">${l.text}</p>`)
+      .join("");
+
+    // Progress bar aur timestamps ko starting position par set kiya
+    updateTimeline(startTime, song.duration);
+    // Agar player pehle se playing state mein tha toh naya gaana bhi turant play kar do
+    if (isPlaying) audio.play().catch(() => {});
+  }
+
+  // Progress bar, timestamps aur active lyric line ko live sync karne ka function
+  function updateTimeline(currentSec, totalSec) {
+    // Total duration set ki (agar audio metadata load nahi hua toh default duration lo)
+    const duration = totalSec || songs[currentIdx].duration;
+    // Gaana kitne percent complete hua hai woh calculate kiya (0 se 100 ke beech)
+    const pct = duration > 0 ? Math.min(100, Math.max(0, (currentSec / duration) * 100)) : 0;
+    // Slider value, white fill bar aur thumb dot ki position update ki
+    progressSlider.value = pct;
+    progressFill.style.width = `${pct}%`;
+    progressThumb.style.left = `${pct}%`;
+    // Elapsed time (left) aur negative remaining time (right) update kiya
+    elapsedTimeEl.textContent = formatTime(currentSec);
+    remainingTimeEl.textContent = `-${formatTime(Math.max(0, duration - currentSec))}`;
+
+    // Saari lyrics lines ko select karke current time wali line highlight ki
+    const lines = document.querySelectorAll(".lyric-line");
+    let activeIndex = 0;
+    lines.forEach((el, idx) => {
+      if (currentSec >= parseFloat(el.dataset.time)) activeIndex = idx;
+    });
+    // Active line ko bright white aur baaki lines ko dim (white/40) kiya
+    lines.forEach((el, idx) => {
+      el.classList.toggle("text-white", idx === activeIndex);
+      el.classList.toggle("text-white/40", idx !== activeIndex);
+    });
+  }
+
+  // Kisi bhi lyric line par click karne par gaane ko us timestamp par jump karwane ka function
+  window.seekToLyric = function (timeSec) {
+    const total = isFinite(audio.duration) ? audio.duration : songs[currentIdx].duration;
+    // Audio playback time ko us lyric ke time par set kiya
+    if (isFinite(audio.duration)) audio.currentTime = timeSec;
+    // UI timeline ko bhi turant update kiya
+    updateTimeline(timeSec, total);
+  };
+
+  // Play / Pause button click hone par audio chalane ya rokne ka event
+  playPauseBtn.addEventListener("click", () => {
+    if (isPlaying) {
+      // Agar chal raha hai toh pause karo aur play icon dikhao
+      audio.pause();
+      isPlaying = false;
+      playPauseIcon.className = "ri-play-fill text-2xl";
+    } else {
+      // Agar ruka hai toh play karo aur pause icon dikhao
+      audio.play().then(() => {
+        isPlaying = true;
+        playPauseIcon.className = "ri-pause-fill text-2xl";
+      }).catch(() => {});
+    }
+  });
+
+  // Previous aur Next buttons click hone par pichhla ya agla gaana load karne ke events
+  prevBtn.addEventListener("click", () => loadSong(currentIdx - 1, 0));
+  nextBtn.addEventListener("click", () => loadSong(currentIdx + 1, 0));
+
+  // Gaana chalte waqt har fraction of second par timeline ko auto-update karne ka event
+  audio.addEventListener("timeupdate", () => {
+    // Sirf tab update karo jab user khud slider drag na kar raha ho
+    if (!isScrubbing) {
+      const total = isFinite(audio.duration) ? audio.duration : songs[currentIdx].duration;
+      updateTimeline(audio.currentTime, total);
+    }
+  });
+
+  // Progress slider drag karte waqt UI aur timestamp ko live move karne ka event
+  progressSlider.addEventListener("input", (e) => {
+    isScrubbing = true;
+    const total = isFinite(audio.duration) ? audio.duration : songs[currentIdx].duration;
+    updateTimeline((parseFloat(e.target.value) / 100) * total, total);
+  });
+
+  // Slider chhodne par actual audio ka playback time us jagah set karne ka event
+  progressSlider.addEventListener("change", (e) => {
+    const total = isFinite(audio.duration) ? audio.duration : songs[currentIdx].duration;
+    const newTime = (parseFloat(e.target.value) / 100) * total;
+    if (isFinite(audio.duration)) audio.currentTime = newTime;
+    isScrubbing = false;
+  });
+
+  // Timeline bar ke upar mouse wheel scroll karke 5-5 second aage/peeche karne ka event
+  scrubberWrapper.addEventListener("wheel", (e) => {
+    // Page scroll hone se roka
+    e.preventDefault();
+    const total = isFinite(audio.duration) ? audio.duration : songs[currentIdx].duration;
+    const current = isFinite(audio.duration) ? audio.currentTime : (parseFloat(progressSlider.value) / 100) * total;
+    // Scroll up par +5s aur scroll down par -5s calculate kiya
+    const next = Math.min(total, Math.max(0, current + (e.deltaY < 0 ? 5 : -5)));
+    if (isFinite(audio.duration)) audio.currentTime = next;
+    updateTimeline(next, total);
+  }, { passive: false });
+
+  // Volume slider move karne par audio volume, bar width, number aur icon update karne ka event
+  volumeSlider.addEventListener("input", (e) => {
+    const val = parseInt(e.target.value, 10);
+    audio.volume = val / 100;
+    volumeFill.style.width = `${val}%`;
+    volumeValue.textContent = val;
+    volumeIcon.className = val === 0 ? "ri-volume-mute-fill text-base" : "ri-volume-up-fill text-base";
+  });
+
+  // Three-dots (...) button click karne par context menu kholne/band karne ka event
+  moreBtn.addEventListener("click", (e) => {
+    // Click event ko document tak pahunchne se roka taaki menu turant band na ho
+    e.stopPropagation();
+    contextMenu.classList.toggle("hidden");
+  });
+  // Screen par kahin bhi bahar click karne par context menu band karne ka event
+  document.addEventListener("click", () => contextMenu.classList.add("hidden"));
+
+  // Lyrics button click karne par right-side lyrics panel dikhane/chhupane ka event
+  lyricsToggleBtn.addEventListener("click", () => {
+    isLyricsOpen = !isLyricsOpen;
+    lyricsPanel.classList.toggle("hidden", !isLyricsOpen);
+    lyricsToggleBtn.classList.toggle("bg-white/20", isLyricsOpen);
+    lyricsToggleBtn.classList.toggle("text-white", isLyricsOpen);
+  });
+
+  // Top-right button se browser fullscreen mode on/off karne ka event
+  fullscreenBtn.addEventListener("click", () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+    else document.exitFullscreen().catch(() => {});
+  });
+
+  // Page load hote hi pehla gaana 0:48 timestamp par ready kar rahe hain
+  loadSong(0, 48);
+</script>
+</body>
+</html>
