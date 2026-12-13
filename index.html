@@ -121,7 +121,7 @@
       </div>
     </header>
 
-    <!-- Status Toast (Shows stream/playback alerts cleanly) -->
+    <!-- Status Toast -->
     <div
       id="playerToast"
       class="fixed top-11 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full bg-black/80 border border-white/15 backdrop-blur-xl text-xs text-white/90 shadow-xl opacity-0 pointer-events-none transition-opacity duration-300 z-50 whitespace-nowrap"
@@ -244,6 +244,7 @@
               >0:00</span
             >
             <span
+              id="audioBadge"
               class="inline-flex items-center gap-1 text-[10px] font-semibold tracking-wide uppercase text-white/40"
             >
               <i class="ri-sound-module-line text-[11px]"></i>
@@ -335,7 +336,7 @@
           <i class="ri-volume-up-fill text-sm text-white/50 shrink-0"></i>
         </div>
 
-        <!-- 6. Bottom Utility Icons (Lyrics, Add Local MP3s, Queue) -->
+        <!-- 6. Bottom Utility Icons -->
         <div class="w-full flex items-center justify-around pt-1">
           <button
             id="lyricsToggleBtn"
@@ -404,7 +405,7 @@
     >
       <div class="flex items-center justify-between mb-3">
         <div
-          class="flex items-center gap-1.5 bg-white/[0.06] p-1 rounded-xl border border-white/10"
+          class="flex items-center gap-1 bg-white/[0.06] p-1 rounded-xl border border-white/10"
         >
           <button
             id="queueFilterAll"
@@ -418,6 +419,13 @@
           >
             <i class="ri-heart-fill text-[10px] text-rose-400"></i>
             <span>Favorites</span>
+          </button>
+          <button
+            id="queueFilterOnline"
+            class="px-2.5 py-1 rounded-lg text-[11px] font-medium text-white/55 hover:text-white transition flex items-center gap-1"
+          >
+            <i class="ri-global-line text-[10px] text-sky-400"></i>
+            <span>Online</span>
           </button>
         </div>
 
@@ -447,6 +455,15 @@
       ></div>
     </aside>
 
+<!-- Viewport-Safe Hidden YouTube Audio Engine -->
+<div
+  class="fixed bottom-0 right-0 w-10 h-10 opacity-[0.01] pointer-events-none -z-50 overflow-hidden"
+>
+  <div id="ytPlayerContainer"></div>
+</div>
+
+    <!-- Official YouTube IFrame Player API -->
+    <script src="https://www.youtube.com/iframe_api"></script>
     <script src="apple_music.js"></script>
   </body>
 </html>
