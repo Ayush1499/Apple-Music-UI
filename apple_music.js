@@ -132,6 +132,16 @@ const STORAGE_KEY = "apple_music_player_state_v2";
 const audio = new Audio();
 audio.preload = "metadata";
 
+audio.crossOrigin = "anonymous";
+
+audio.addEventListener("error", () => {
+  if (audio.crossOrigin) {
+    const currentSrc = audio.src;
+    audio.removeAttribute("crossOrigin");
+    audio.src = currentSrc;
+    audio.play().catch(() => {});
+  }
+});
 let ytPlayer = null;
 let isYtReady = false;
 let activeEngine = "html5"; // "html5" | "youtube"
@@ -420,6 +430,10 @@ let isWebAudioConnected = false;
 let visualizerRafId = null;
 let smoothBass = 0;
 
+let bassFilter = null;
+let midFilter = null;
+let trebleFilter = null;
+
 function initWebAudioAnalyser() {
   if (isWebAudioConnected) return;
   try {
@@ -428,17 +442,37 @@ function initWebAudioAnalyser() {
 
     audioCtx = new AudioContextClass();
     const source = audioCtx.createMediaElementSource(audio);
+
+    // 3-Band Equalizer Filters
+    bassFilter = audioCtx.createBiquadFilter();
+    bassFilter.type = "lowshelf";
+    bassFilter.frequency.value = 100;
+
+    midFilter = audioCtx.createBiquadFilter();
+    midFilter.type = "peaking";
+    midFilter.frequency.value = 1800;
+    midFilter.Q.value = 1.0;
+
+    trebleFilter = audioCtx.createBiquadFilter();
+    trebleFilter.type = "highshelf";
+    trebleFilter.frequency.value = 6500;
+
     analyserNode = audioCtx.createAnalyser();
     analyserNode.fftSize = 128;
     analyserNode.smoothingTimeConstant = 0.82;
 
-    source.connect(analyserNode);
+    // Chain: source -> bass -> mid -> treble -> analyser -> destination
+    source.connect(bassFilter);
+    bassFilter.connect(midFilter);
+    midFilter.connect(trebleFilter);
+    trebleFilter.connect(analyserNode);
     analyserNode.connect(audioCtx.destination);
 
     freqDataArray = new Uint8Array(analyserNode.frequencyBinCount);
     isWebAudioConnected = true;
+    applyEqPreset(EQ_PRESETS[currentEqIdx]);
   } catch {
-    // Fallback to rhythmic pulse if browser restricts Web Audio
+    // Fallback if browser restricts Web Audio
   }
 }
 
@@ -468,8 +502,8 @@ function startAmbientVisualizer() {
     }
 
     let rawEnergy = 0;
-    const isBlobAudio =
-      activeEngine === "html5" && audio.src?.startsWith("blob:");
+const isBlobAudio =
+  activeEngine === "html5" && Boolean(audio.crossOrigin);
 
     if (isBlobAudio && isWebAudioConnected && analyserNode && freqDataArray) {
       analyserNode.getByteFrequencyData(freqDataArray);
@@ -609,7 +643,7 @@ function startPlayback() {
     return;
   }
 
-  if (audio.src?.startsWith("blob:")) {
+  if (activeEngine === "html5" && audio.crossOrigin) {
     initWebAudioAnalyser();
     if (audioCtx?.state === "suspended") audioCtx.resume().catch(() => {});
   }
@@ -856,6 +890,7 @@ function loadSong(index, autoPlay = false) {
     }
   } else {
     activeEngine = "html5";
+    audio.crossOrigin = "anonymous";
     audio.src = song.audio;
     audio.currentTime = 0;
     audio.load();
@@ -1557,6 +1592,23 @@ function cycleSleepTimer() {
   updateSleepMenuLabel();
 }
 
+const EQ_PRESETS = [
+  { name: "Flat", bass: 0, mid: 0, treble: 0 },
+  { name: "Bass Boost", bass: 8, mid: -1, treble: 1 },
+  { name: "Vocal Clear", bass: -2, mid: 5, treble: 2 },
+  { name: "Treble Boost", bass: 0, mid: 1, treble: 6 },
+];
+let currentEqIdx = 0;
+let eqMenuBtn = null;
+
+function applyEqPreset(preset) {
+  if (!bassFilter || !midFilter || !trebleFilter || !audioCtx) return;
+  const now = audioCtx.currentTime;
+  bassFilter.gain.setTargetAtTime(preset.bass, now, 0.05);
+  midFilter.gain.setTargetAtTime(preset.mid, now, 0.05);
+  trebleFilter.gain.setTargetAtTime(preset.treble, now, 0.05);
+}
+
 function initExtraContextMenuControls() {
   if (!contextMenu) return;
 
@@ -1578,6 +1630,25 @@ function initExtraContextMenuControls() {
     showToast(`Playback Speed: ${rate}x`);
   });
   contextMenu.appendChild(speedMenuBtn);
+
+  eqMenuBtn = document.createElement("button");
+  eqMenuBtn.type = "button";
+  eqMenuBtn.className =
+    "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:text-white hover:bg-white/10 transition text-left";
+  eqMenuBtn.innerHTML = `<i class="ri-equalizer-line text-sm text-emerald-400"></i><span>EQ: Flat</span>`;
+  eqMenuBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    currentEqIdx = (currentEqIdx + 1) % EQ_PRESETS.length;
+    const preset = EQ_PRESETS[currentEqIdx];
+    applyEqPreset(preset);
+    eqMenuBtn.innerHTML = `<i class="ri-equalizer-line text-sm text-emerald-400"></i><span>EQ: ${preset.name}</span>`;
+    if (audio.src?.startsWith("blob:")) {
+      showToast(`Equalizer: ${preset.name}`);
+    } else {
+      showToast(`EQ: ${preset.name} (Active on Local MP3s)`);
+    }
+  });
+  contextMenu.appendChild(eqMenuBtn);
 
   sleepMenuBtn = document.createElement("button");
   sleepMenuBtn.type = "button";
@@ -1856,3 +1927,137 @@ const initialIndex =
     : 0;
 
 loadSong(initialIndex, false);
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}
+// =========================================================
+// STEP 4.3: CURATED MOOD & TRENDING QUICK-CHIPS
+// =========================================================
+const MOOD_CHIPS = [
+  { label: "Trending Hindi", query: "Trending Hindi songs" },
+  { label: "Punjabi Hits", query: "Yo Yo Honey Singh" },
+  { label: "Lo-Fi Chill", query: "Hindi Lofi chill" },
+  { label: "90s Bollywood", query: "90s Bollywood hits" },
+  { label: "Workout Bass", query: "Punjabi gym bass songs" },
+];
+
+function initMoodQuickChips() {
+  if (!queueSearchInput || !queueSearchInput.parentElement) return;
+  if (document.getElementById("moodChipsContainer")) return;
+
+  const chipsWrapper = document.createElement("div");
+  chipsWrapper.id = "moodChipsContainer";
+  chipsWrapper.className =
+    "flex items-center gap-1.5 overflow-x-auto pb-2 mb-1 no-scrollbar";
+  chipsWrapper.style.scrollbarWidth = "none";
+
+  MOOD_CHIPS.forEach((chip) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = chip.label;
+    btn.className =
+      "px-2.5 py-1 rounded-full bg-white/[0.08] hover:bg-rose-500/25 border border-white/10 hover:border-rose-400/40 text-[11px] font-medium text-white/75 hover:text-white whitespace-nowrap shrink-0 transition";
+    btn.addEventListener("click", () => {
+      // Switch to Online tab if filter buttons exist
+      const onlineTabBtn = document.querySelector('[data-filter="online"]');
+      if (onlineTabBtn) onlineTabBtn.click();
+
+      queueSearchInput.value = chip.query;
+      queueSearchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    chipsWrapper.appendChild(btn);
+  });
+
+  queueSearchInput.parentElement.insertAdjacentElement("afterend", chipsWrapper);
+}
+
+initMoodQuickChips();
+
+// =========================================================
+// STEP 4.4: KEYBOARD SHORTCUTS CHEAT-SHEET MODAL ('?' KEY)
+// =========================================================
+function initShortcutsModal() {
+  if (document.getElementById("shortcutsModal")) return;
+
+  const modal = document.createElement("div");
+  modal.id = "shortcutsModal";
+  modal.className =
+    "fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-md p-4";
+
+  modal.innerHTML = `
+    <div class="w-full max-w-sm rounded-3xl bg-zinc-900/95 border border-white/15 p-5 shadow-2xl text-white">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2">
+          <i class="ri-keyboard-box-line text-rose-400 text-lg"></i>
+          <h3 class="text-sm font-bold tracking-tight">Keyboard Shortcuts</h3>
+        </div>
+        <button id="closeShortcutsBtn" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/70 hover:text-white transition">
+          <i class="ri-close-line text-base"></i>
+        </button>
+      </div>
+      <div class="space-y-2.5 text-xs">
+        <div class="flex justify-between items-center py-1 border-b border-white/5">
+          <span class="text-white/65">Play / Pause</span>
+          <kbd class="px-2 py-0.5 rounded bg-white/10 font-mono text-[11px]">Space</kbd>
+        </div>
+        <div class="flex justify-between items-center py-1 border-b border-white/5">
+          <span class="text-white/65">Seek ±5 Seconds</span>
+          <kbd class="px-2 py-0.5 rounded bg-white/10 font-mono text-[11px]">← / →</kbd>
+        </div>
+        <div class="flex justify-between items-center py-1 border-b border-white/5">
+          <span class="text-white/65">Volume Up / Down</span>
+          <kbd class="px-2 py-0.5 rounded bg-white/10 font-mono text-[11px]">↑ / ↓</kbd>
+        </div>
+        <div class="flex justify-between items-center py-1 border-b border-white/5">
+          <span class="text-white/65">Mute / Unmute</span>
+          <kbd class="px-2 py-0.5 rounded bg-white/10 font-mono text-[11px]">M</kbd>
+        </div>
+        <div class="flex justify-between items-center py-1 border-b border-white/5">
+          <span class="text-white/65">Toggle Lyrics</span>
+          <kbd class="px-2 py-0.5 rounded bg-white/10 font-mono text-[11px]">L</kbd>
+        </div>
+        <div class="flex justify-between items-center py-1 border-b border-white/5">
+          <span class="text-white/65">Toggle Queue / Search</span>
+          <kbd class="px-2 py-0.5 rounded bg-white/10 font-mono text-[11px]">Q</kbd>
+        </div>
+        <div class="flex justify-between items-center py-1">
+          <span class="text-white/65">Show / Hide Shortcuts</span>
+          <kbd class="px-2 py-0.5 rounded bg-white/10 font-mono text-[11px]">?</kbd>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+
+  const closeModal = () => {
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+  };
+
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) closeModal();
+  });
+  document
+    .getElementById("closeShortcutsBtn")
+    ?.addEventListener("click", closeModal);
+
+  document.addEventListener("keydown", (e) => {
+    const tag = document.activeElement?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+
+    if (e.key === "?") {
+      e.preventDefault();
+      const isHidden = modal.classList.contains("hidden");
+      modal.classList.toggle("hidden", !isHidden);
+      modal.classList.toggle("flex", isHidden);
+    } else if (e.key === "Escape" && !modal.classList.contains("hidden")) {
+      closeModal();
+    }
+  });
+}
+
+initShortcutsModal();
