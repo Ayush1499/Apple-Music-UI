@@ -372,6 +372,22 @@ function setPlayPauseUI(playing) {
   playPauseIcon.className = playing
     ? "ri-pause-fill text-[42px]"
     : "ri-play-fill text-[42px] ml-0.5";
+
+  // Sync Floating Mini-Player Pill icon & track info
+  const miniIcon = document.getElementById("miniPillPlayIcon");
+  if (miniIcon) {
+    miniIcon.className = playing
+      ? "ri-pause-fill text-base"
+      : "ri-play-fill text-base";
+  }
+  const song = songs[currentIdx];
+  if (song && document.getElementById("miniPillTitle")) {
+    document.getElementById("miniPillCover").src =
+      song.cover || "./Apple_music_logo.webp";
+    document.getElementById("miniPillTitle").textContent = song.title;
+    document.getElementById("miniPillArtist").textContent = song.artist;
+  }
+
   if ("mediaSession" in navigator) {
     navigator.mediaSession.playbackState = playing ? "playing" : "paused";
   }
@@ -503,8 +519,7 @@ function startAmbientVisualizer() {
     }
 
     let rawEnergy = 0;
-const isBlobAudio =
-  activeEngine === "html5" && Boolean(audio.crossOrigin);
+    const isBlobAudio = activeEngine === "html5" && Boolean(audio.crossOrigin);
 
     if (isBlobAudio && isWebAudioConnected && analyserNode && freqDataArray) {
       analyserNode.getByteFrequencyData(freqDataArray);
@@ -863,6 +878,7 @@ function loadSong(index, autoPlay = false) {
     waveLayer2.style.background = `radial-gradient(circle at 72% 68%, ${song.fallbackColors[1]}, transparent 62%)`;
   };
   albumCover.src = song.cover;
+  extractCoverThemeColor(song.cover);
 
   // Stop both engines cleanly before switching
   audio.pause();
@@ -1973,7 +1989,10 @@ function initMoodQuickChips() {
     chipsWrapper.appendChild(btn);
   });
 
-  queueSearchInput.parentElement.insertAdjacentElement("afterend", chipsWrapper);
+  queueSearchInput.parentElement.insertAdjacentElement(
+    "afterend",
+    chipsWrapper,
+  );
 }
 
 initMoodQuickChips();
@@ -2184,7 +2203,10 @@ function fadeAudioIn(durationMs = 900) {
       clearInterval(timer);
       return;
     }
-    audio.volume = Math.min(targetVol, 0.05 + ((targetVol - 0.05) * count) / steps);
+    audio.volume = Math.min(
+      targetVol,
+      0.05 + ((targetVol - 0.05) * count) / steps,
+    );
   }, stepTime);
 }
 
@@ -2352,3 +2374,1409 @@ function initPhase5ContextButtons() {
 }
 
 initPhase5ContextButtons();
+// =========================================================
+// STEP 6.1: DYNAMIC ALBUM ART ADAPTIVE COLOR THEME
+// =========================================================
+let activeThemeRgb = { r: 244, g: 63, b: 94 }; // Default Apple Music Rose
+
+function applyAdaptiveThemeColor(r, g, b) {
+  activeThemeRgb = { r, g, b };
+  const rgbStr = `${r}, ${g}, ${b}`;
+
+  // Update album cover ambient glow
+  if (albumCover) {
+    albumCover.style.boxShadow = `0 24px 60px -12px rgba(${rgbStr}, 0.55)`;
+  }
+
+  // Update ambient background waves if present
+  const ambientBg =
+    document.getElementById("ambientBg") ||
+    document.querySelector(".ambient-glow");
+  if (ambientBg) {
+    ambientBg.style.background = `radial-gradient(circle at 50% 30%, rgba(${rgbStr}, 0.32), rgba(9, 9, 11, 0.96) 72%)`;
+  }
+
+  // Update live spectrum bar tint
+  spectrumBars.forEach((bar) => {
+    bar.style.backgroundImage = `linear-gradient(to top, rgba(${rgbStr}, 0.85), rgba(255, 255, 255, 0.92))`;
+  });
+}
+
+function extractCoverThemeColor(coverUrl) {
+  if (!coverUrl) {
+    applyAdaptiveThemeColor(244, 63, 94);
+    return;
+  }
+
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = 24;
+      canvas.height = 24;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, 24, 24);
+      const data = ctx.getImageData(0, 0, 24, 24).data;
+
+      let rSum = 0,
+        gSum = 0,
+        bSum = 0,
+        count = 0;
+
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        // Skip near-black and near-white pixels for vibrant color
+        if (max > 45 && min < 220 && max - min > 25) {
+          rSum += r;
+          gSum += g;
+          bSum += b;
+          count++;
+        }
+      }
+
+      if (count > 0) {
+        applyAdaptiveThemeColor(
+          Math.round(rSum / count),
+          Math.round(gSum / count),
+          Math.round(bSum / count),
+        );
+      } else {
+        applyAdaptiveThemeColor(244, 63, 94);
+      }
+    } catch {
+      applyAdaptiveThemeColor(244, 63, 94);
+    }
+  };
+  img.onerror = () => applyAdaptiveThemeColor(244, 63, 94);
+  img.src = coverUrl;
+}
+
+// =========================================================
+// STEP 6.2: MOBILE SWIPE GESTURES & MICRO-HAPTICS
+// =========================================================
+function triggerHaptic(ms = 10) {
+  if ("vibrate" in navigator) {
+    try {
+      navigator.vibrate(ms);
+    } catch {}
+  }
+}
+
+function initSwipeAndHaptics() {
+  if (!albumCover) return;
+
+  let touchStartX = 0;
+  let touchStartY = 0;
+
+  albumCover.addEventListener(
+    "touchstart",
+    (e) => {
+      if (!e.touches || e.touches.length === 0) return;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    },
+    { passive: true },
+  );
+
+  albumCover.addEventListener(
+    "touchend",
+    (e) => {
+      if (!e.changedTouches || e.changedTouches.length === 0) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+
+      // Horizontal swipe threshold (50px) and ensure not vertical scroll
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        triggerHaptic(12);
+        if (dx < 0) {
+          nextBtn?.click();
+          showToast("Next Track");
+        } else {
+          prevBtn?.click();
+          showToast("Previous Track");
+        }
+      }
+    },
+    { passive: true },
+  );
+
+  // Subtle haptic on main transport buttons
+  ["playPauseBtn", "nextBtn", "prevBtn", "likeBtn", "favBtn"].forEach((id) => {
+    document
+      .getElementById(id)
+      ?.addEventListener("click", () => triggerHaptic(8), { passive: true });
+  });
+}
+
+initSwipeAndHaptics();
+
+// =========================================================
+// STEP 7 (FIXED): CUSTOM PLAYLISTS, DRAG-DROP QUEUE & MINI-PLAYER
+// =========================================================
+(function initPhase7Features() {
+  const CUSTOM_PLAYLISTS_KEY = "apple_music_custom_playlists_v1";
+  let customPlaylists = {};
+  let activePlaylistFilter = null;
+
+  try {
+    customPlaylists =
+      JSON.parse(localStorage.getItem(CUSTOM_PLAYLISTS_KEY) || "{}") || {};
+  } catch {
+    customPlaylists = {};
+  }
+
+  const savePlaylists = () => {
+    try {
+      localStorage.setItem(
+        CUSTOM_PLAYLISTS_KEY,
+        JSON.stringify(customPlaylists),
+      );
+    } catch {}
+  };
+
+  const getUid = (s) => s?.id || `${s?.title || ""}_${s?.artist || ""}`;
+
+  // Resolve DOM elements safely even if variable names differ
+  const qInput =
+    typeof queueSearchInput !== "undefined" && queueSearchInput
+      ? queueSearchInput
+      : document.querySelector(
+          '#queueSearchInput, input[placeholder*="Search" i]',
+        );
+
+  const qList =
+    typeof queueList !== "undefined" && queueList
+      ? queueList
+      : document.querySelector("#queueList, #songList, ul");
+
+  const ctxMenu =
+    typeof contextMenu !== "undefined" && contextMenu
+      ? contextMenu
+      : document.getElementById("contextMenu");
+
+  // --- 7.1: Custom Playlists ---
+  function addSongToPlaylist(name) {
+    const song = typeof songs !== "undefined" ? songs[currentIdx] : null;
+    if (!song || !name) return;
+    if (!customPlaylists[name]) customPlaylists[name] = [];
+    const uid = getUid(song);
+    if (!customPlaylists[name].includes(uid)) {
+      customPlaylists[name].push(uid);
+      savePlaylists();
+      renderPlaylistBar();
+      if (typeof showToast === "function") showToast(`Added to "${name}"`);
+    } else if (typeof showToast === "function") {
+      showToast(`Already in "${name}"`);
+    }
+  }
+
+  function applyPlaylistFilter() {
+    if (!qList || typeof songs === "undefined") return;
+    const allowed = activePlaylistFilter
+      ? new Set(customPlaylists[activePlaylistFilter] || [])
+      : null;
+
+    Array.from(qList.children).forEach((el, idx) => {
+      const sIdx =
+        el.dataset.index !== undefined ? Number(el.dataset.index) : idx;
+      const song = songs[sIdx];
+      el.style.display =
+        !allowed || !song || allowed.has(getUid(song)) ? "" : "none";
+    });
+  }
+
+  // Clean orphaned song IDs that were deleted from queue
+  function syncPlaylistCountsWithQueue() {
+    if (typeof songs === "undefined") return;
+    const validIds = new Set(songs.map((s) => getUid(s)));
+    let changed = false;
+
+    Object.keys(customPlaylists).forEach((name) => {
+      const before = customPlaylists[name].length;
+      customPlaylists[name] = customPlaylists[name].filter((uid) =>
+        validIds.has(uid),
+      );
+      if (customPlaylists[name].length !== before) changed = true;
+    });
+
+    if (changed) savePlaylists();
+  }
+
+  function renderPlaylistBar() {
+    const bar = document.getElementById("customPlaylistsBar");
+    if (!bar) return;
+    syncPlaylistCountsWithQueue();
+    bar.innerHTML = "";
+
+    const newBtn = document.createElement("button");
+    newBtn.type = "button";
+    newBtn.className =
+      "px-2.5 py-1 rounded-full bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/30 text-[11px] font-semibold text-rose-300 whitespace-nowrap shrink-0 transition";
+    newBtn.innerHTML = `<i class="ri-add-line"></i> Playlist`;
+    newBtn.onclick = () => {
+      const name = prompt("Playlist ka naam likho (e.g. Gym, Coding):");
+      if (!name || !name.trim()) return;
+      const clean = name.trim().slice(0, 22);
+      if (!customPlaylists[clean]) customPlaylists[clean] = [];
+      savePlaylists();
+      addSongToPlaylist(clean);
+    };
+    bar.appendChild(newBtn);
+
+    if (activePlaylistFilter) {
+      const allBtn = document.createElement("button");
+      allBtn.type = "button";
+      allBtn.className =
+        "px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] text-white/80 whitespace-nowrap shrink-0 transition";
+      allBtn.textContent = "All ✕";
+      allBtn.onclick = () => {
+        activePlaylistFilter = null;
+        applyPlaylistFilter();
+        renderPlaylistBar();
+      };
+      bar.appendChild(allBtn);
+    }
+
+    Object.keys(customPlaylists).forEach((name) => {
+      const active = activePlaylistFilter === name;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = active
+        ? "px-2.5 py-1 rounded-full bg-white text-zinc-950 font-semibold text-[11px] whitespace-nowrap shrink-0 transition"
+        : "px-2.5 py-1 rounded-full bg-white/[0.08] hover:bg-white/15 border border-white/10 text-[11px] text-white/80 whitespace-nowrap shrink-0 transition";
+      btn.textContent = `${name} (${customPlaylists[name].length})`;
+      btn.title = "Click: Filter • Double-click: Add/Remove current song";
+      btn.onclick = () => {
+        activePlaylistFilter = active ? null : name;
+        applyPlaylistFilter();
+        renderPlaylistBar();
+      };
+      btn.ondblclick = (e) => {
+        e.stopPropagation();
+        const song = typeof songs !== "undefined" ? songs[currentIdx] : null;
+        if (!song) return;
+        const uid = getUid(song);
+        const idxInPl = customPlaylists[name].indexOf(uid);
+        if (idxInPl !== -1) {
+          customPlaylists[name].splice(idxInPl, 1);
+          savePlaylists();
+          renderPlaylistBar();
+          if (activePlaylistFilter === name) applyPlaylistFilter();
+          if (typeof showToast === "function")
+            showToast(`Removed from "${name}"`);
+        } else {
+          addSongToPlaylist(name);
+        }
+      };
+      bar.appendChild(btn);
+    });
+  }
+
+  const anchor =
+    document.getElementById("moodChipsContainer") ||
+    qInput?.parentElement ||
+    qList?.parentElement;
+
+  if (anchor && !document.getElementById("customPlaylistsBar")) {
+    const bar = document.createElement("div");
+    bar.id = "customPlaylistsBar";
+    bar.className = "flex items-center gap-1.5 overflow-x-auto py-1.5 mb-1";
+    bar.style.scrollbarWidth = "none";
+    if (anchor === qList?.parentElement) {
+      qList.insertAdjacentElement("beforebegin", bar);
+    } else {
+      anchor.insertAdjacentElement("afterend", bar);
+    }
+    renderPlaylistBar();
+  }
+
+  if (ctxMenu && !document.getElementById("ctxSavePlaylistBtn")) {
+    const plBtn = document.createElement("button");
+    plBtn.id = "ctxSavePlaylistBtn";
+    plBtn.type = "button";
+    plBtn.className =
+      "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:text-white hover:bg-white/10 transition text-left";
+    plBtn.innerHTML = `<i class="ri-play-list-add-line text-sm text-sky-400"></i><span>Save to Playlist</span>`;
+    plBtn.onclick = (e) => {
+      e.stopPropagation();
+      ctxMenu.classList.add("hidden");
+      const existing = Object.keys(customPlaylists);
+      const hint = existing.length ? `Existing: ${existing.join(", ")}\n` : "";
+      const target = prompt(`${hint}Playlist ka naam likho:`);
+      if (target && target.trim())
+        addSongToPlaylist(target.trim().slice(0, 22));
+    };
+    ctxMenu.appendChild(plBtn);
+  }
+
+  // --- 7.2: Drag & Drop Queue Reorder ---
+  if (qList && typeof songs !== "undefined") {
+    let dragFrom = null;
+    const bindDrag = () => {
+      Array.from(qList.children).forEach((item, idx) => {
+        if (item.dataset.dragBound) return;
+        item.dataset.dragBound = "1";
+        item.draggable = true;
+
+        item.addEventListener("dragstart", () => {
+          dragFrom = idx;
+          item.style.opacity = "0.45";
+        });
+        item.addEventListener("dragend", () => {
+          item.style.opacity = "1";
+          Array.from(qList.children).forEach((el) => (el.style.borderTop = ""));
+        });
+        item.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          item.style.borderTop = "2px solid #f43f5e";
+        });
+        item.addEventListener("dragleave", () => {
+          item.style.borderTop = "";
+        });
+        item.addEventListener("drop", (e) => {
+          e.preventDefault();
+          item.style.borderTop = "";
+          if (dragFrom === null || dragFrom === idx) return;
+          const activeSong = songs[currentIdx];
+          const [moved] = songs.splice(dragFrom, 1);
+          songs.splice(idx, 0, moved);
+          const newIdx = songs.indexOf(activeSong);
+          if (newIdx !== -1) currentIdx = newIdx;
+
+          // Reorder DOM directly if renderQueue isn't globally named
+          if (typeof renderQueue === "function") {
+            renderQueue();
+          } else {
+            const nodes = Array.from(qList.children);
+            const movedNode = nodes[dragFrom];
+            if (movedNode) {
+              qList.insertBefore(
+                movedNode,
+                idx > dragFrom ? nodes[idx].nextSibling : nodes[idx],
+              );
+            }
+          }
+          if (typeof showToast === "function") showToast("Queue reordered");
+          dragFrom = null;
+        });
+      });
+    };
+    bindDrag();
+    new MutationObserver(() => {
+      bindDrag();
+      renderPlaylistBar();
+      if (activePlaylistFilter) applyPlaylistFilter();
+    }).observe(qList, { childList: true });
+  }
+
+  // --- 7.3: Floating Mini-Player Pill ('P' Key) ---
+  if (!document.getElementById("compactMiniPill")) {
+    const pill = document.createElement("div");
+    pill.id = "compactMiniPill";
+    pill.className =
+      "fixed bottom-5 right-5 z-[9999] hidden items-center gap-3 px-3.5 py-2 rounded-full bg-zinc-900/95 backdrop-blur-xl border border-white/20 shadow-2xl text-white";
+    pill.innerHTML = `
+      <img id="miniPillCover" src="./Apple_music_logo.webp" class="w-9 h-9 rounded-full object-cover shrink-0 border border-white/15" />
+      <div class="max-w-[130px] overflow-hidden">
+        <p id="miniPillTitle" class="text-xs font-semibold truncate">Not Playing</p>
+        <p id="miniPillArtist" class="text-[10px] text-white/60 truncate">Apple Music</p>
+      </div>
+      <button id="miniPillPlayBtn" type="button" class="w-8 h-8 rounded-full bg-white text-zinc-950 flex items-center justify-center shrink-0">
+        <i id="miniPillPlayIcon" class="ri-play-fill text-base"></i>
+      </button>
+      <button id="miniPillNextBtn" type="button" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0">
+        <i class="ri-skip-forward-fill text-sm"></i>
+      </button>
+      <button id="miniPillExpandBtn" type="button" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0" title="Expand">
+        <i class="ri-fullscreen-line text-xs"></i>
+      </button>
+    `;
+    document.body.appendChild(pill);
+
+    const syncPill = () => {
+      const song = typeof songs !== "undefined" ? songs[currentIdx] : null;
+      if (song) {
+        document.getElementById("miniPillCover").src =
+          song.cover || "./Apple_music_logo.webp";
+        document.getElementById("miniPillTitle").textContent = song.title;
+        document.getElementById("miniPillArtist").textContent = song.artist;
+      }
+      document.getElementById("miniPillPlayIcon").className =
+        typeof isPlaying !== "undefined" && isPlaying
+          ? "ri-pause-fill text-base"
+          : "ri-play-fill text-base";
+    };
+
+    const toggleMini = (show) => {
+      syncPill();
+      pill.classList.toggle("hidden", !show);
+      pill.classList.toggle("flex", show);
+      if (show && typeof showToast === "function") {
+        showToast("Mini-Player active (Press P to close)");
+      }
+    };
+
+    document.getElementById("miniPillPlayBtn").onclick = () => {
+      document.getElementById("playPauseBtn")?.click();
+      setTimeout(syncPill, 60);
+    };
+    document.getElementById("miniPillNextBtn").onclick = () => {
+      document.getElementById("nextBtn")?.click();
+      setTimeout(syncPill, 100);
+    };
+    document.getElementById("miniPillExpandBtn").onclick = () =>
+      toggleMini(false);
+
+    if (typeof audio !== "undefined") {
+      audio.addEventListener("play", syncPill);
+      audio.addEventListener("pause", syncPill);
+      audio.addEventListener("loadedmetadata", syncPill);
+    }
+
+    if (ctxMenu && !document.getElementById("ctxMiniPlayerBtn")) {
+      const miniBtn = document.createElement("button");
+      miniBtn.id = "ctxMiniPlayerBtn";
+      miniBtn.type = "button";
+      miniBtn.className =
+        "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:text-white hover:bg-white/10 transition text-left";
+      miniBtn.innerHTML = `<i class="ri-picture-in-picture-2-line text-sm text-purple-400"></i><span>Mini-Player (P)</span>`;
+      miniBtn.onclick = (e) => {
+        e.stopPropagation();
+        ctxMenu.classList.add("hidden");
+        toggleMini(pill.classList.contains("hidden"));
+      };
+      ctxMenu.appendChild(miniBtn);
+    }
+
+    document.addEventListener("keydown", (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        toggleMini(pill.classList.contains("hidden"));
+      }
+    });
+  }
+})();
+// =========================================================
+// STEP 8: SPATIAL 8D STEREO PANNER + 3 VISUALIZER MODES ('V')
+// =========================================================
+(function initPhase8SpatialAndVisualizers() {
+  let stereoPanner = null;
+  let is8DEnabled = false;
+  let panPhase = 0;
+
+  // Visualizer Modes: 0 = Spectrum Bars, 1 = Radial Ring, 2 = Ambient Only
+  const VIZ_MODES = ["Spectrum Bars", "Radial Ring", "Ambient Only"];
+  let currentVizMode = 0;
+  let radialCanvas = null;
+  let radialCtx = null;
+
+  // 1. Safely attach StereoPannerNode into existing Web Audio chain
+  function ensureStereoPanner() {
+    if (stereoPanner) return stereoPanner;
+    if (typeof audioCtx === "undefined" || !audioCtx) return null;
+
+    try {
+      stereoPanner = audioCtx.createStereoPanner();
+      stereoPanner.pan.value = 0;
+
+      // Hook between analyserNode (or last EQ node) and destination
+      if (typeof analyserNode !== "undefined" && analyserNode) {
+        try {
+          analyserNode.disconnect();
+          analyserNode.connect(stereoPanner);
+          stereoPanner.connect(audioCtx.destination);
+        } catch {
+          // If already routed differently, keep safe fallback
+        }
+      }
+      return stereoPanner;
+    } catch {
+      return null;
+    }
+  }
+
+  // 2. Build Radial Ring Canvas directly over Album Cover border
+  function initRadialRingCanvas() {
+    if (radialCanvas || typeof albumCover === "undefined" || !albumCover)
+      return;
+    const parent = albumCover.parentElement;
+    if (!parent) return;
+
+    if (getComputedStyle(parent).position === "static") {
+      parent.style.position = "relative";
+    }
+
+    radialCanvas = document.createElement("canvas");
+    radialCanvas.id = "radialVisualizerCanvas";
+    radialCanvas.width = 360;
+    radialCanvas.height = 360;
+    radialCanvas.className =
+      "pointer-events-none select-none hidden absolute inset-0 w-full h-full z-20";
+    parent.appendChild(radialCanvas);
+    radialCtx = radialCanvas.getContext("2d");
+  }
+
+  // 3. Switch Visualizer Mode
+  function setVisualizerMode(modeIdx) {
+    currentVizMode = modeIdx % VIZ_MODES.length;
+    const barContainer = document.getElementById("liveSpectrumBarContainer");
+    initRadialRingCanvas();
+
+    if (barContainer) {
+      barContainer.classList.toggle("hidden", currentVizMode !== 0);
+      barContainer.classList.toggle("flex", currentVizMode === 0);
+    }
+    if (radialCanvas) {
+      radialCanvas.classList.toggle("hidden", currentVizMode !== 1);
+    }
+
+    const modeBtn = document.getElementById("ctxVizModeBtn");
+    if (modeBtn) {
+      modeBtn.innerHTML = `<i class="ri-equalizer-2-line text-sm text-emerald-400"></i><span>Visualizer: ${VIZ_MODES[currentVizMode]}</span>`;
+    }
+    if (typeof showToast === "function") {
+      showToast(`Visualizer: ${VIZ_MODES[currentVizMode]}`);
+    }
+  }
+
+  // 4. Lightweight 60fps Loop for 8D Panning + Radial Ring Drawing
+  let lastFrameTime = 0;
+  function phase8Tick(ts) {
+    requestAnimationFrame(phase8Tick);
+    if (document.hidden || typeof isPlaying === "undefined" || !isPlaying)
+      return;
+
+    const dt = lastFrameTime ? (ts - lastFrameTime) / 1000 : 0.016;
+    lastFrameTime = ts;
+
+    // Smooth 8D Auto-Panning (sine wave ~8s full cycle)
+    if (is8DEnabled) {
+      const panner = ensureStereoPanner();
+      if (panner) {
+        panPhase += dt * 0.85;
+        panner.pan.value = Math.sin(panPhase) * 0.88;
+      }
+    }
+
+    // Draw Circular Radial Ring when Mode === 1
+    if (currentVizMode === 1 && radialCtx && radialCanvas) {
+      const w = radialCanvas.width;
+      const h = radialCanvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      const baseRadius = 118;
+      const spokes = 48;
+
+      radialCtx.clearRect(0, 0, w, h);
+
+      const themeRgb =
+        getComputedStyle(document.documentElement)
+          .getPropertyValue("--theme-rgb")
+          .trim() || "244, 63, 94";
+
+      let hasFreq = false;
+      if (
+        typeof activeEngine !== "undefined" &&
+        activeEngine === "html5" &&
+        typeof analyserNode !== "undefined" &&
+        analyserNode &&
+        typeof freqDataArray !== "undefined" &&
+        freqDataArray
+      ) {
+        analyserNode.getByteFrequencyData(freqDataArray);
+        for (let k = 0; k < 10; k++) {
+          if (freqDataArray[k] > 15) {
+            hasFreq = true;
+            break;
+          }
+        }
+      }
+
+      radialCtx.lineWidth = 3;
+      radialCtx.lineCap = "round";
+
+      for (let i = 0; i < spokes; i++) {
+        const angle = (i / spokes) * Math.PI * 2 + ts * 0.0005;
+        let amp = 0.25;
+
+        if (hasFreq) {
+          const bin = Math.floor((i / spokes) * (freqDataArray.length * 0.6));
+          amp = Math.max(0.15, freqDataArray[bin] / 255);
+        } else {
+          amp =
+            0.35 +
+            0.28 * Math.sin(ts * 0.006 + i * 0.4) +
+            0.18 * Math.cos(ts * 0.009 - i * 0.3);
+        }
+
+        const len = 8 + amp * 28;
+        const x1 = cx + Math.cos(angle) * baseRadius;
+        const y1 = cy + Math.sin(angle) * baseRadius;
+        const x2 = cx + Math.cos(angle) * (baseRadius + len);
+        const y2 = cy + Math.sin(angle) * (baseRadius + len);
+
+        radialCtx.strokeStyle =
+          i % 2 === 0 ? `rgba(${themeRgb}, 0.9)` : "rgba(255, 255, 255, 0.78)";
+        radialCtx.beginPath();
+        radialCtx.moveTo(x1, y1);
+        radialCtx.lineTo(x2, y2);
+        radialCtx.stroke();
+      }
+    }
+  }
+  requestAnimationFrame(phase8Tick);
+
+  // 5. Add Controls to Three-Dots Context Menu
+  const ctxMenu =
+    typeof contextMenu !== "undefined" && contextMenu
+      ? contextMenu
+      : document.getElementById("contextMenu");
+
+  if (ctxMenu) {
+    // 8D Spatial Audio Toggle Button
+    if (!document.getElementById("ctxSpatial8DBtn")) {
+      const btn8D = document.createElement("button");
+      btn8D.id = "ctxSpatial8DBtn";
+      btn8D.type = "button";
+      btn8D.className =
+        "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:text-white hover:bg-white/10 transition text-left";
+      btn8D.innerHTML = `<i class="ri-headphone-line text-sm text-cyan-400"></i><span>8D Spatial Audio: Off</span>`;
+      btn8D.onclick = (e) => {
+        e.stopPropagation();
+        is8DEnabled = !is8DEnabled;
+        const panner = ensureStereoPanner();
+        if (!is8DEnabled && panner) {
+          panner.pan.value = 0;
+        }
+        btn8D.innerHTML = `<i class="ri-headphone-line text-sm text-cyan-400"></i><span>8D Spatial Audio: ${is8DEnabled ? "On" : "Off"}</span>`;
+        if (typeof showToast === "function") {
+          showToast(
+            is8DEnabled
+              ? "8D Spatial Audio On (Use Headphones!)"
+              : "8D Spatial Audio Off",
+          );
+        }
+      };
+      ctxMenu.appendChild(btn8D);
+    }
+
+    // Visualizer Mode Switcher Button
+    if (!document.getElementById("ctxVizModeBtn")) {
+      const vizBtn = document.createElement("button");
+      vizBtn.id = "ctxVizModeBtn";
+      vizBtn.type = "button";
+      vizBtn.className =
+        "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:text-white hover:bg-white/10 transition text-left";
+      vizBtn.innerHTML = `<i class="ri-equalizer-2-line text-sm text-emerald-400"></i><span>Visualizer: Spectrum Bars</span>`;
+      vizBtn.onclick = (e) => {
+        e.stopPropagation();
+        setVisualizerMode(currentVizMode + 1);
+      };
+      ctxMenu.appendChild(vizBtn);
+    }
+  }
+
+  // Keyboard shortcut 'V' to cycle Visualizer Modes
+  document.addEventListener("keydown", (e) => {
+    const tag = document.activeElement?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    if (e.key.toLowerCase() === "v") {
+      e.preventDefault();
+      setVisualizerMode(currentVizMode + 1);
+    }
+  });
+})();
+
+// =========================================================
+// STEP 8: DOLBY ATMOS / SPATIAL AUDIO SOUNDSTAGE ENGINE
+// (Fixed Center Vocals + Wide 3D Stereo Stage + Acoustic Depth)
+// =========================================================
+// =========================================================
+
+
+
+// STEP 8 (WARM & SILKY): DOLBY ATMOS / SPATIAL STAGE ENGINE
+// (Punchy Bass + Harshness-Free Treble at 80-100% Volume)
+// =========================================================
+(function initDolbySpatialEngine() {
+  let isSpatialOn = false;
+  let graphBuilt = false;
+
+  let preTrimGain = null;
+  let splitter = null;
+  let merger = null;
+  let sideGainL = null;
+  let sideGainR = null;
+  let mudCut = null;
+  let subPunch = null;
+  let harshTamer = null;
+  let airLift = null;
+  let brickwallLimiter = null;
+
+  function buildAtmosGraph() {
+    if (graphBuilt) return true;
+    if (typeof audioCtx === "undefined" || !audioCtx) return false;
+    if (typeof analyserNode === "undefined" || !analyserNode) return false;
+
+    try {
+      // 1. Clean Headroom Trim
+      preTrimGain = audioCtx.createGain();
+      preTrimGain.gain.value = 1.0;
+
+      splitter = audioCtx.createChannelSplitter(2);
+      merger = audioCtx.createChannelMerger(2);
+
+      const dryL = audioCtx.createGain();
+      const dryR = audioCtx.createGain();
+      const invL = audioCtx.createGain();
+      const invR = audioCtx.createGain();
+      invL.gain.value = -1.0;
+      invR.gain.value = -1.0;
+
+      sideGainL = audioCtx.createGain();
+      sideGainR = audioCtx.createGain();
+      sideGainL.gain.value = 0.0;
+      sideGainR.gain.value = 0.0;
+
+      // Remove 230Hz boxiness so bass stays tight & clean
+      mudCut = audioCtx.createBiquadFilter();
+      mudCut.type = "peaking";
+      mudCut.frequency.value = 230;
+      mudCut.Q.value = 1.2;
+      mudCut.gain.value = 0;
+
+      // Deep, warm sub-bass punch (65Hz)
+      subPunch = audioCtx.createBiquadFilter();
+      subPunch.type = "lowshelf";
+      subPunch.frequency.value = 65;
+      subPunch.gain.value = 0;
+
+      // Tame ear-fatiguing 3.6kHz harshness/sibilance at high volumes
+      harshTamer = audioCtx.createBiquadFilter();
+      harshTamer.type = "peaking";
+      harshTamer.frequency.value = 3600;
+      harshTamer.Q.value = 1.4;
+      harshTamer.gain.value = 0;
+
+      // Gentle, non-fatiguing top-end air (12.5kHz)
+      airLift = audioCtx.createBiquadFilter();
+      airLift.type = "highshelf";
+      airLift.frequency.value = 12500;
+      airLift.gain.value = 0;
+
+      // Transparent Brickwall Limiter (zero harmonic distortion)
+      brickwallLimiter = audioCtx.createDynamicsCompressor();
+      brickwallLimiter.threshold.value = -2.5;
+      brickwallLimiter.knee.value = 6.0;
+      brickwallLimiter.ratio.value = 16.0;
+      brickwallLimiter.attack.value = 0.002;
+      brickwallLimiter.release.value = 0.1;
+
+      analyserNode.disconnect();
+      analyserNode.connect(preTrimGain);
+      preTrimGain.connect(splitter);
+
+      // Direct stereo core
+      splitter.connect(dryL, 0);
+      splitter.connect(dryR, 1);
+      dryL.connect(merger, 0, 0);
+      dryR.connect(merger, 0, 1);
+
+      // Balanced stereo width expansion
+      splitter.connect(sideGainL, 0);
+      splitter.connect(invR, 1);
+      invR.connect(sideGainL);
+      sideGainL.connect(merger, 0, 0);
+
+      splitter.connect(sideGainR, 1);
+      splitter.connect(invL, 0);
+      invL.connect(sideGainR);
+      sideGainR.connect(merger, 0, 1);
+
+      // Smooth EQ Chain -> Transparent Limiter -> Output
+      merger.connect(mudCut);
+      mudCut.connect(subPunch);
+      subPunch.connect(harshTamer);
+      harshTamer.connect(airLift);
+      airLift.connect(brickwallLimiter);
+      brickwallLimiter.connect(audioCtx.destination);
+
+      graphBuilt = true;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function toggleSpatialAudio(enable) {
+    if (typeof audioCtx !== "undefined" && audioCtx?.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    const ready = buildAtmosGraph();
+    isSpatialOn = enable && ready;
+
+    if (ready) {
+      const now = audioCtx.currentTime;
+      preTrimGain.gain.setTargetAtTime(isSpatialOn ? 0.74 : 0.96, now, 0.04);
+      const width = isSpatialOn ? 0.28 : 0.0;
+      sideGainL.gain.setTargetAtTime(width, now, 0.04);
+      sideGainR.gain.setTargetAtTime(width, now, 0.04);
+      mudCut.gain.setTargetAtTime(isSpatialOn ? -2.0 : 0.0, now, 0.04);
+      subPunch.gain.setTargetAtTime(isSpatialOn ? 2.8 : 0.0, now, 0.04);
+      harshTamer.gain.setTargetAtTime(isSpatialOn ? -1.8 : 0.0, now, 0.04);
+      airLift.gain.setTargetAtTime(isSpatialOn ? 1.5 : 0.0, now, 0.04);
+    }
+
+    const btn = document.getElementById("ctxSpatialAtmosBtn");
+    if (btn) {
+      btn.innerHTML = `<i class="ri-surround-sound-line text-sm text-cyan-400"></i><span>Spatial Audio (Atmos): ${isSpatialOn ? "On" : "Off"}</span>`;
+    }
+
+    // Original Apple Music iOS style: GPU-composited smooth Web Animations API transition
+    const dolbySvg = `<svg viewBox="0 0 24 14" class="inline-block w-3.5 h-2.5 mr-1 fill-current opacity-85" aria-hidden="true"><path d="M0 1h4.8C8.3 1 11 3.7 11 7s-2.7 6-6.2 6H0V1zm3.1 2.4v7.2h1.6c1.9 0 3.2-1.5 3.2-3.6S6.6 3.4 4.7 3.4H3.1zm20.9-2.4h-4.8C15.7 1 13 3.7 13 7s2.7 6 6.2 6H24V1zm-3.1 2.4v7.2h-1.6c-1.9 0-3.2-1.5-3.2-3.6s1.3-3.6 3.2-3.6h1.6z"/></svg>`;
+
+    document.querySelectorAll("span, div, p").forEach((el) => {
+      if (el.children.length > 2) return;
+      const rawText = el.textContent.trim().toUpperCase();
+      if (rawText === "LOSSLESS" || rawText === "DOLBY ATMOS") {
+        if (!el.dataset.originalLosslessHtml) {
+          el.dataset.originalLosslessHtml = el.innerHTML;
+        }
+
+        if (getComputedStyle(el).display === "inline") {
+          el.style.display = "inline-flex";
+          el.style.alignItems = "center";
+          el.style.justifyContent = "center";
+        }
+
+        const nextHtml = isSpatialOn
+          ? `${dolbySvg}<span class="normal-case tracking-normal font-medium">Dolby Atmos</span>`
+          : el.dataset.originalLosslessHtml;
+
+        const outY = isSpatialOn ? "-5px" : "5px";
+        const inY = isSpatialOn ? "5px" : "-5px";
+
+        if (el._badgeAnim) el._badgeAnim.cancel();
+
+        el._badgeAnim = el.animate(
+          [
+            { opacity: 1, transform: "translateY(0px) scale(1)" },
+            { opacity: 0, transform: `translateY(${outY}) scale(0.96)` },
+          ],
+          {
+            duration: 150,
+            easing: "cubic-bezier(0.4, 0, 1, 1)",
+            fill: "forwards",
+          },
+        );
+
+        el._badgeAnim.onfinish = () => {
+          el.innerHTML = nextHtml;
+          el._badgeAnim = el.animate(
+            [
+              { opacity: 0, transform: `translateY(${inY}) scale(0.96)` },
+              { opacity: 1, transform: "translateY(0px) scale(1)" },
+            ],
+            {
+              duration: 240,
+              easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+              fill: "forwards",
+            },
+          );
+        };
+      }
+    });
+
+    if (typeof showToast === "function") {
+      showToast(
+        isSpatialOn
+          ? "Dolby Atmos Spatial Stage On"
+          : "Spatial Audio Off (Stereo)",
+      );
+    }
+  }
+
+  const ctxMenu =
+    typeof contextMenu !== "undefined" && contextMenu
+      ? contextMenu
+      : document.getElementById("contextMenu");
+
+  if (ctxMenu && !document.getElementById("ctxSpatialAtmosBtn")) {
+    const btn = document.createElement("button");
+    btn.id = "ctxSpatialAtmosBtn";
+    btn.type = "button";
+    btn.className =
+      "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:text-white hover:bg-white/10 transition text-left";
+    btn.innerHTML = `<i class="ri-surround-sound-line text-sm text-cyan-400"></i><span>Spatial Audio (Atmos): Off</span>`;
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      toggleSpatialAudio(!isSpatialOn);
+    };
+    ctxMenu.appendChild(btn);
+  }
+})();
+
+// =========================================================
+// STEP 9: IOS LOCK SCREEN & HARDWARE MEDIA SESSION SYNC
+// (Lock Screen Artwork + Windows Flyout + Earbuds Controls)
+// =========================================================
+(function initNativeMediaSession() {
+  if (!("mediaSession" in navigator)) return;
+
+  let lastMetaSignature = "";
+  let lastPositionSync = 0;
+
+  // 1. Trigger existing UI buttons cleanly so HTML5 Audio & YouTube both stay in sync
+  function triggerControl(btnId, fallbackFn) {
+    const btn = document.getElementById(btnId);
+    if (btn) {
+      btn.click();
+    } else if (typeof fallbackFn === "function") {
+      fallbackFn();
+    }
+  }
+
+  // 2. Register hardware / lock screen / headphone action handlers
+  const actionHandlers = [
+    [
+      "play",
+      () => {
+        navigator.mediaSession.playbackState = "playing";
+        triggerControl("playBtn", () => {
+          if (typeof audio !== "undefined" && audio && audio.paused) {
+            audio.play().catch(() => {});
+          }
+        });
+      },
+    ],
+    [
+      "pause",
+      () => {
+        navigator.mediaSession.playbackState = "paused";
+        triggerControl("playBtn", () => {
+          if (typeof audio !== "undefined" && audio && !audio.paused) {
+            audio.pause();
+          }
+        });
+      },
+    ],
+    [
+      "previoustrack",
+      () => {
+        triggerControl("prevBtn", typeof playPrev === "function" ? playPrev : null);
+      },
+    ],
+    [
+      "nexttrack",
+      () => {
+        triggerControl("nextBtn", typeof playNext === "function" ? playNext : null);
+      },
+    ],
+    [
+      "seekto",
+      (details) => {
+        if (!details || !Number.isFinite(details.seekTime)) return;
+        if (typeof audio !== "undefined" && audio && audio.src && Number.isFinite(audio.duration)) {
+          audio.currentTime = Math.min(audio.duration, Math.max(0, details.seekTime));
+        } else if (
+          typeof ytPlayer !== "undefined" &&
+          ytPlayer &&
+          typeof ytPlayer.seekTo === "function"
+        ) {
+          try {
+            ytPlayer.seekTo(details.seekTime, true);
+          } catch {}
+        }
+      },
+    ],
+    [
+      "seekbackward",
+      (details) => {
+        const skip = details?.seekOffset || 10;
+        if (typeof audio !== "undefined" && audio && audio.src) {
+          audio.currentTime = Math.max(0, (audio.currentTime || 0) - skip);
+        }
+      },
+    ],
+    [
+      "seekforward",
+      (details) => {
+        const skip = details?.seekOffset || 10;
+        if (typeof audio !== "undefined" && audio && audio.src && Number.isFinite(audio.duration)) {
+          audio.currentTime = Math.min(audio.duration, (audio.currentTime || 0) + skip);
+        }
+      },
+    ],
+  ];
+
+  for (const [action, handler] of actionHandlers) {
+    try {
+      navigator.mediaSession.setActionHandler(action, handler);
+    } catch {
+      // Ignore unsupported actions on older browsers
+    }
+  }
+
+  // 3. Extract current song title, artist & cover art from DOM automatically
+  function syncMediaMetadata() {
+    const titleEl =
+      document.getElementById("songTitle") ||
+      document.querySelector("[data-song-title]");
+    const artistEl =
+      document.getElementById("songArtist") ||
+      document.querySelector("[data-song-artist]");
+    const coverEl =
+      document.getElementById("albumCover") ||
+      document.querySelector("img[alt*='Cover'], img[src*='saavn'], img[src*='ytimg']");
+
+    const title = titleEl ? titleEl.textContent.trim() : "Apple Music";
+    const artist = artistEl ? artistEl.textContent.trim() : "Unknown Artist";
+    const coverSrc = coverEl && coverEl.src ? coverEl.src : "";
+
+    const signature = `${title}|${artist}|${coverSrc}`;
+    if (!title || signature === lastMetaSignature) return;
+    lastMetaSignature = signature;
+
+    const artwork = coverSrc
+      ? [
+          { src: coverSrc, sizes: "96x96", type: "image/jpeg" },
+          { src: coverSrc, sizes: "256x256", type: "image/jpeg" },
+          { src: coverSrc, sizes: "512x512", type: "image/jpeg" },
+        ]
+      : [];
+
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title,
+        artist,
+        album: "Apple Music",
+        artwork,
+      });
+    } catch {}
+  }
+
+  // 4. Sync playback state & lock-screen progress bar cleanly (throttled to 1s)
+  function syncPlaybackAndPosition(now) {
+    requestAnimationFrame(syncPlaybackAndPosition);
+    if (now - lastPositionSync < 900) return;
+    lastPositionSync = now;
+
+    syncMediaMetadata();
+
+    let isPlaying = false;
+    let duration = 0;
+    let position = 0;
+
+    if (typeof audio !== "undefined" && audio && audio.src) {
+      isPlaying = !audio.paused;
+      duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+      position = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+    } else if (
+      typeof ytPlayer !== "undefined" &&
+      ytPlayer &&
+      typeof ytPlayer.getPlayerState === "function"
+    ) {
+      try {
+        isPlaying = ytPlayer.getPlayerState() === 1;
+        duration = ytPlayer.getDuration() || 0;
+        position = ytPlayer.getCurrentTime() || 0;
+      } catch {}
+    }
+
+    navigator.mediaSession.playbackState = isPlaying ? "playing" : "paused";
+
+    if (
+      typeof navigator.mediaSession.setPositionState === "function" &&
+      duration > 0 &&
+      position >= 0 &&
+      position <= duration
+    ) {
+      try {
+        navigator.mediaSession.setPositionState({
+          duration,
+          playbackRate: 1.0,
+          position,
+        });
+      } catch {}
+    }
+  }
+
+  requestAnimationFrame(syncPlaybackAndPosition);
+})();
+
+// =========================================================
+// STEP 10: APPLE MUSIC MINI-PLAYER (TRUE OS PIP + CORNER FALLBACK)
+// =========================================================
+(function initAppleMiniPlayer() {
+  let pipWindow = null;
+  let fallbackDock = null;
+  let syncTimer = null;
+
+  function getTrackState() {
+    const titleEl =
+      document.getElementById("songTitle") ||
+      document.querySelector("[data-song-title]");
+    const artistEl =
+      document.getElementById("songArtist") ||
+      document.querySelector("[data-song-artist]");
+    const coverEl =
+      document.getElementById("albumCover") ||
+      document.querySelector("img[alt*='Cover'], img[src*='saavn'], img[src*='ytimg']");
+
+    const title = titleEl ? titleEl.textContent.trim() : "Not Playing";
+    const artist = artistEl ? artistEl.textContent.trim() : "Apple Music";
+    const cover = coverEl && coverEl.src ? coverEl.src : "";
+
+    let isPlaying = false;
+    let progressPct = 0;
+
+    if (typeof audio !== "undefined" && audio && audio.src) {
+      isPlaying = !audio.paused;
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        progressPct = Math.min(100, Math.max(0, (audio.currentTime / audio.duration) * 100));
+      }
+    } else if (
+      typeof ytPlayer !== "undefined" &&
+      ytPlayer &&
+      typeof ytPlayer.getPlayerState === "function"
+    ) {
+      try {
+        isPlaying = ytPlayer.getPlayerState() === 1;
+        const dur = ytPlayer.getDuration() || 0;
+        const cur = ytPlayer.getCurrentTime() || 0;
+        if (dur > 0) progressPct = Math.min(100, Math.max(0, (cur / dur) * 100));
+      } catch {}
+    }
+
+    return { title, artist, cover, isPlaying, progressPct };
+  }
+
+  function triggerMainBtn(id, fallbackFn) {
+    const el = document.getElementById(id);
+    if (el) el.click();
+    else if (typeof fallbackFn === "function") fallbackFn();
+  }
+
+  function buildMiniCardMarkup() {
+    return `
+      <div id="amMiniCard" style="
+        position: relative;
+        width: 100%;
+        height: 100%;
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 14px;
+        background: rgba(24, 24, 28, 0.92);
+        backdrop-filter: blur(24px);
+        -webkit-backdrop-filter: blur(24px);
+        color: #ffffff;
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, sans-serif;
+        user-select: none;
+        overflow: hidden;
+      ">
+        <img id="amMiniCover" src="" alt="Cover" style="
+          width: 48px;
+          height: 48px;
+          border-radius: 10px;
+          object-fit: cover;
+          background: rgba(255,255,255,0.08);
+          flex-shrink: 0;
+          box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+        " />
+        <div style="flex: 1; min-width: 0;">
+          <div id="amMiniTitle" style="
+            font-size: 13px;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            line-height: 1.25;
+          ">Not Playing</div>
+          <div id="amMiniArtist" style="
+            font-size: 11px;
+            color: rgba(255,255,255,0.62);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-top: 2px;
+          ">Apple Music</div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+          <button id="amMiniPrev" title="Previous" style="
+            background: transparent; border: none; color: rgba(255,255,255,0.8);
+            width: 28px; height: 28px; border-radius: 999px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; font-size: 14px;
+          ">⏮</button>
+          <button id="amMiniPlay" title="Play / Pause" style="
+            background: rgba(255,255,255,0.14); border: none; color: #ffffff;
+            width: 34px; height: 34px; border-radius: 999px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; font-size: 14px;
+          ">▶</button>
+          <button id="amMiniNext" title="Next" style="
+            background: transparent; border: none; color: rgba(255,255,255,0.8);
+            width: 28px; height: 28px; border-radius: 999px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; font-size: 14px;
+          ">⏭</button>
+          <button id="amMiniClose" title="Close Mini Player" style="
+            background: transparent; border: none; color: rgba(255,255,255,0.45);
+            width: 24px; height: 24px; border-radius: 999px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; font-size: 13px;
+            margin-left: 2px;
+          ">✕</button>
+        </div>
+        <div style="
+          position: absolute;
+          left: 0; right: 0; bottom: 0;
+          height: 2.5px;
+          background: rgba(255,255,255,0.12);
+        ">
+          <div id="amMiniProgress" style="
+            width: 0%;
+            height: 100%;
+            background: #fa2d48;
+            transition: width 250ms linear;
+          "></div>
+        </div>
+      </div>
+    `;
+  }
+
+  function wireMiniEvents(rootDoc, onClose) {
+    const prev = rootDoc.getElementById("amMiniPrev");
+    const play = rootDoc.getElementById("amMiniPlay");
+    const next = rootDoc.getElementById("amMiniNext");
+    const close = rootDoc.getElementById("amMiniClose");
+
+    if (prev) prev.onclick = () => triggerMainBtn("prevBtn", typeof playPrev === "function" ? playPrev : null);
+    if (play) play.onclick = () => triggerMainBtn("playBtn");
+    if (next) next.onclick = () => triggerMainBtn("nextBtn", typeof playNext === "function" ? playNext : null);
+    if (close) close.onclick = onClose;
+  }
+
+  function syncMiniUI(rootDoc) {
+    if (!rootDoc) return;
+    const { title, artist, cover, isPlaying, progressPct } = getTrackState();
+
+    const tEl = rootDoc.getElementById("amMiniTitle");
+    const aEl = rootDoc.getElementById("amMiniArtist");
+    const cEl = rootDoc.getElementById("amMiniCover");
+    const pBtn = rootDoc.getElementById("amMiniPlay");
+    const bar = rootDoc.getElementById("amMiniProgress");
+
+    if (tEl && tEl.textContent !== title) tEl.textContent = title;
+    if (aEl && aEl.textContent !== artist) aEl.textContent = artist;
+    if (cEl && cover && cEl.src !== cover) cEl.src = cover;
+    if (pBtn) pBtn.textContent = isPlaying ? "⏸" : "▶";
+    if (bar) bar.style.width = `${progressPct.toFixed(1)}%`;
+  }
+
+  function closeMiniPlayer() {
+    if (syncTimer) {
+      clearInterval(syncTimer);
+      syncTimer = null;
+    }
+    if (pipWindow && !pipWindow.closed) {
+      try {
+        pipWindow.close();
+      } catch {}
+    }
+    pipWindow = null;
+
+    if (fallbackDock) {
+      fallbackDock.remove();
+      fallbackDock = null;
+    }
+  }
+
+  async function openMiniPlayer() {
+    // Toggle off if already open
+    if ((pipWindow && !pipWindow.closed) || fallbackDock) {
+      closeMiniPlayer();
+      return;
+    }
+
+    // 1. Try True Always-On-Top Document Picture-in-Picture (Chrome / Edge Desktop)
+    if ("documentPictureInPicture" in window) {
+      try {
+        pipWindow = await window.documentPictureInPicture.requestWindow({
+          width: 340,
+          height: 76,
+        });
+        pipWindow.document.body.style.cssText = "margin:0; padding:0; background:#141418; overflow:hidden;";
+        pipWindow.document.body.innerHTML = buildMiniCardMarkup();
+
+        wireMiniEvents(pipWindow.document, closeMiniPlayer);
+        syncMiniUI(pipWindow.document);
+
+        syncTimer = setInterval(() => {
+          if (!pipWindow || pipWindow.closed) {
+            closeMiniPlayer();
+            return;
+          }
+          syncMiniUI(pipWindow.document);
+        }, 400);
+
+        pipWindow.addEventListener("pagehide", closeMiniPlayer, { once: true });
+        return;
+      } catch {
+        pipWindow = null;
+      }
+    }
+
+    // 2. Fallback: Sleek Bottom-Right Floating Corner Mini-Player
+    fallbackDock = document.createElement("div");
+    fallbackDock.id = "amCornerMiniPlayer";
+    fallbackDock.style.cssText = `
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      width: 320px;
+      max-width: calc(100vw - 36px);
+      height: 68px;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+      z-index: 9999;
+    `;
+    fallbackDock.innerHTML = buildMiniCardMarkup();
+    document.body.appendChild(fallbackDock);
+
+    wireMiniEvents(document, closeMiniPlayer);
+    syncMiniUI(document);
+
+    syncTimer = setInterval(() => {
+      if (!fallbackDock) return;
+      syncMiniUI(document);
+    }, 400);
+  }
+
+  // Add "Mini Player" button inside existing three-dots context menu
+  const ctxMenu =
+    typeof contextMenu !== "undefined" && contextMenu
+      ? contextMenu
+      : document.getElementById("contextMenu");
+
+  if (ctxMenu && !document.getElementById("ctxMiniPlayerBtn")) {
+    const btn = document.createElement("button");
+    btn.id = "ctxMiniPlayerBtn";
+    btn.type = "button";
+    btn.className =
+      "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:text-white hover:bg-white/10 transition text-left";
+    btn.innerHTML = `<i class="ri-picture-in-picture-2-line text-sm text-rose-400"></i><span>Mini Player</span>`;
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      openMiniPlayer();
+    };
+    ctxMenu.appendChild(btn);
+  }
+})();
