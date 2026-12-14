@@ -377,6 +377,7 @@ function setPlayPauseUI(playing) {
   }
   if (playing) {
     startAmbientVisualizer();
+    startSpectrumLoop();
   } else {
     resetVisualizerTransforms();
   }
@@ -652,6 +653,7 @@ function startPlayback() {
     .play()
     .then(() => {
       setPlayPauseUI(true);
+      fadeAudioIn(900);
     })
     .catch((err) => {
       setPlayPauseUI(false);
@@ -2061,3 +2063,292 @@ function initShortcutsModal() {
 }
 
 initShortcutsModal();
+// =========================================================
+// STEP 5.1: LIVE FREQUENCY SPECTRUM BARS
+// =========================================================
+const SPECTRUM_BAR_COUNT = 20;
+let spectrumBars = [];
+let spectrumRafId = null;
+
+function initSpectrumVisualizer() {
+  if (!albumCover || !albumCover.parentElement) return;
+  if (document.getElementById("liveSpectrumBarContainer")) return;
+
+  const wrapper = document.createElement("div");
+  wrapper.id = "liveSpectrumBarContainer";
+  wrapper.className =
+    "mt-3 flex items-end justify-center gap-1 h-6 px-4 opacity-85 pointer-events-none select-none";
+
+  for (let i = 0; i < SPECTRUM_BAR_COUNT; i++) {
+    const bar = document.createElement("span");
+    bar.className =
+      "w-1 rounded-full bg-gradient-to-t from-rose-500/80 via-pink-400/90 to-white/90 transition-transform duration-75 origin-bottom";
+    bar.style.height = "100%";
+    bar.style.transform = "scaleY(0.15)";
+    wrapper.appendChild(bar);
+    spectrumBars.push(bar);
+  }
+
+  albumCover.parentElement.insertAdjacentElement("afterend", wrapper);
+}
+
+function startSpectrumLoop() {
+  if (spectrumRafId || spectrumBars.length === 0) return;
+
+  const tick = (ts) => {
+    if (!isPlaying) {
+      spectrumRafId = null;
+      spectrumBars.forEach((bar) => {
+        bar.style.transform = "scaleY(0.15)";
+      });
+      return;
+    }
+
+    let usedRealAudio = false;
+
+    if (
+      activeEngine === "html5" &&
+      isWebAudioConnected &&
+      analyserNode &&
+      freqDataArray
+    ) {
+      analyserNode.getByteFrequencyData(freqDataArray);
+      // Check if analyser actually has non-zero audio data
+      let totalEnergy = 0;
+      for (let j = 0; j < 12; j++) totalEnergy += freqDataArray[j];
+
+      if (totalEnergy > 15) {
+        usedRealAudio = true;
+        const step = Math.max(
+          1,
+          Math.floor((freqDataArray.length * 0.65) / SPECTRUM_BAR_COUNT),
+        );
+        for (let i = 0; i < SPECTRUM_BAR_COUNT; i++) {
+          const val = freqDataArray[i * step] || 0;
+          const norm = Math.max(0.16, Math.min(1, val / 210));
+          spectrumBars[i].style.transform = `scaleY(${norm.toFixed(2)})`;
+        }
+      }
+    }
+
+    if (!usedRealAudio) {
+      // Smooth dynamic wave when stream has no CORS frequency access
+      const t = ts * 0.007;
+      const mid = (SPECTRUM_BAR_COUNT - 1) / 2;
+      for (let i = 0; i < SPECTRUM_BAR_COUNT; i++) {
+        const dist = Math.abs(i - mid) / mid;
+        const wave =
+          0.42 +
+          0.36 * Math.sin(t + i * 0.6) +
+          0.22 * Math.cos(t * 1.7 - i * 0.45);
+        const norm = Math.max(0.16, Math.min(0.98, wave * (1 - dist * 0.4)));
+        spectrumBars[i].style.transform = `scaleY(${norm.toFixed(2)})`;
+      }
+    }
+
+    spectrumRafId = requestAnimationFrame(tick);
+  };
+
+  spectrumRafId = requestAnimationFrame(tick);
+}
+
+initSpectrumVisualizer();
+
+// =========================================================
+// STEP 5.2: SMOOTH AUDIO FADE-OUT / FADE-IN TRANSITIONS
+// =========================================================
+let isAutoFadeEnabled = true;
+let fadeMenuBtn = null;
+let isFadingOut = false;
+
+function getTargetVolume() {
+  if (!volumeSlider) return 1;
+  const val = parseFloat(volumeSlider.value);
+  return Number.isFinite(val) ? Math.max(0, Math.min(1, val)) : 1;
+}
+
+function fadeAudioIn(durationMs = 900) {
+  if (!isAutoFadeEnabled || activeEngine !== "html5") return;
+  const targetVol = getTargetVolume();
+  if (targetVol <= 0.02 || audio.muted) return;
+
+  audio.volume = 0.05;
+  const steps = 18;
+  const stepTime = durationMs / steps;
+  let count = 0;
+
+  const timer = setInterval(() => {
+    count++;
+    if (!isPlaying || count >= steps) {
+      audio.volume = targetVol;
+      clearInterval(timer);
+      return;
+    }
+    audio.volume = Math.min(targetVol, 0.05 + ((targetVol - 0.05) * count) / steps);
+  }, stepTime);
+}
+
+audio.addEventListener("timeupdate", () => {
+  if (!isAutoFadeEnabled || activeEngine !== "html5" || !isPlaying) return;
+  if (!Number.isFinite(audio.duration) || audio.duration <= 8) return;
+
+  const remaining = audio.duration - audio.currentTime;
+  const targetVol = getTargetVolume();
+
+  if (remaining <= 3.0 && remaining > 0.1 && targetVol > 0.02 && !audio.muted) {
+    isFadingOut = true;
+    const ratio = Math.max(0.05, remaining / 3.0);
+    audio.volume = Math.max(0.02, targetVol * ratio);
+  } else if (isFadingOut && remaining > 3.0) {
+    isFadingOut = false;
+    audio.volume = targetVol;
+  }
+});
+
+audio.addEventListener("ended", () => {
+  isFadingOut = false;
+  audio.volume = getTargetVolume();
+});
+
+// =========================================================
+// STEP 5.3: SHAREABLE APPLE MUSIC STORY CARD GENERATOR
+// =========================================================
+async function generateAndDownloadStoryCard() {
+  const song = songs[currentIdx];
+  if (!song) return;
+
+  showToast("Story card ban raha hai...");
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 1080;
+  canvas.height = 1920;
+  const ctx = canvas.getContext("2d");
+
+  // 1. Rich Dark Apple Music Gradient Background
+  const bgGrad = ctx.createLinearGradient(0, 0, 1080, 1920);
+  bgGrad.addColorStop(0, "#1f1024");
+  bgGrad.addColorStop(0.5, "#111116");
+  bgGrad.addColorStop(1, "#2a0e18");
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, 1080, 1920);
+
+  // Soft ambient glow behind artwork
+  const glow = ctx.createRadialGradient(540, 740, 80, 540, 740, 520);
+  glow.addColorStop(0, "rgba(244, 63, 94, 0.35)");
+  glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 1080, 1920);
+
+  // 2. Glassmorphism Card Container
+  const cardX = 120;
+  const cardY = 300;
+  const cardW = 840;
+  const cardH = 1240;
+  const radius = 56;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(cardX, cardY, cardW, cardH, radius);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+  ctx.stroke();
+  ctx.restore();
+
+  // 3. Load Album Cover (CORS-safe fallback to logo)
+  const loadImg = (src) =>
+    new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+
+  let artImg = await loadImg(song.cover);
+  if (!artImg) artImg = await loadImg("./Apple_music_logo.webp");
+
+  const artSize = 660;
+  const artX = (1080 - artSize) / 2;
+  const artY = 390;
+
+  if (artImg) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(artX, artY, artSize, artSize, 40);
+    ctx.clip();
+    ctx.drawImage(artImg, artX, artY, artSize, artSize);
+    ctx.restore();
+  }
+
+  // 4. Song Title & Artist Typography
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 54px -apple-system, BlinkMacSystemFont, sans-serif";
+  const cleanTitle =
+    song.title.length > 26 ? song.title.slice(0, 25) + "…" : song.title;
+  ctx.fillText(cleanTitle, 540, 1165);
+
+  ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+  ctx.font = "500 38px -apple-system, BlinkMacSystemFont, sans-serif";
+  const cleanArtist =
+    song.artist.length > 32 ? song.artist.slice(0, 31) + "…" : song.artist;
+  ctx.fillText(cleanArtist, 540, 1230);
+
+  // Decorative static equalizer bar accent
+  const barHeights = [22, 42, 64, 36, 78, 52, 86, 48, 70, 34, 56, 26];
+  const barStartX = 540 - (barHeights.length * 24) / 2;
+  barHeights.forEach((h, idx) => {
+    ctx.fillStyle = idx % 2 === 0 ? "#fb7185" : "rgba(255,255,255,0.75)";
+    ctx.beginPath();
+    ctx.roundRect(barStartX + idx * 24, 1340 - h / 2, 10, h, 5);
+    ctx.fill();
+  });
+
+  // 5. Footer Apple Music UI Badge
+  ctx.fillStyle = "rgba(255, 255, 255, 0.5)";
+  ctx.font = "600 28px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText("NOW PLAYING • APPLE MUSIC UI", 540, 1465);
+
+  // Trigger Download
+  const link = document.createElement("a");
+  const safeName = song.title.replace(/[^a-z0-9]/gi, "_").toLowerCase();
+  link.download = `${safeName || "track"}_story_card.png`;
+  link.href = canvas.toDataURL("image/png");
+  link.click();
+
+  showToast("Story Card download ho gaya!");
+}
+
+function initPhase5ContextButtons() {
+  if (!contextMenu) return;
+
+  fadeMenuBtn = document.createElement("button");
+  fadeMenuBtn.type = "button";
+  fadeMenuBtn.className =
+    "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:text-white hover:bg-white/10 transition text-left";
+  fadeMenuBtn.innerHTML = `<i class="ri-sound-module-line text-sm text-amber-400"></i><span>Audio Fade: On</span>`;
+  fadeMenuBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    isAutoFadeEnabled = !isAutoFadeEnabled;
+    if (!isAutoFadeEnabled) audio.volume = getTargetVolume();
+    fadeMenuBtn.innerHTML = `<i class="ri-sound-module-line text-sm text-amber-400"></i><span>Audio Fade: ${isAutoFadeEnabled ? "On" : "Off"}</span>`;
+    showToast(`Smooth Audio Fade: ${isAutoFadeEnabled ? "On" : "Off"}`);
+  });
+  contextMenu.appendChild(fadeMenuBtn);
+
+  const storyBtn = document.createElement("button");
+  storyBtn.type = "button";
+  storyBtn.className =
+    "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:text-white hover:bg-white/10 transition text-left";
+  storyBtn.innerHTML = `<i class="ri-image-add-line text-sm text-pink-400"></i><span>Share Story Card</span>`;
+  storyBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    contextMenu.classList.add("hidden");
+    generateAndDownloadStoryCard();
+  });
+  contextMenu.appendChild(storyBtn);
+}
+
+initPhase5ContextButtons();
