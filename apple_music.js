@@ -120,7 +120,23 @@ let lastActiveLyricIdx = -1;
 let toastTimer = null;
 
 let onlineSearchResults = [];
+let activeOnlineResultIdx = -1;
+let ytErrorRetries = 0;
 let onlineSearchDebounce = null;
+let latestSearchId = 0;
+const CACHE_STORAGE_KEY = "yt_search_cache_v1";
+const searchCache = new Map(
+  JSON.parse(localStorage.getItem(CACHE_STORAGE_KEY) || "[]"),
+);
+
+function saveSearchCache() {
+  try {
+    const entries = Array.from(searchCache.entries()).slice(-50);
+    localStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 // DOM Elements
 const waveLayer1 = document.getElementById("waveLayer1");
@@ -210,6 +226,7 @@ window.onYouTubeIframeAPIReady = function () {
         if (activeEngine !== "youtube") return;
 
         if (event.data === YT.PlayerState.PLAYING) {
+          ytErrorRetries = 0;
           setPlayPauseUI(true);
           startYtProgressLoop();
         } else if (event.data === YT.PlayerState.PAUSED) {
@@ -224,14 +241,28 @@ window.onYouTubeIframeAPIReady = function () {
         if (activeEngine === "youtube") {
           stopYtProgressLoop();
           setPlayPauseUI(false);
-          if (e.data === 101 || e.data === 150) {
-            showToast(
-              "Track embed restricted hai — agla track play kar rahe hain...",
-            );
-            setTimeout(() => playNextSong(false), 800);
-          } else {
-            showToast(`YouTube Player Error (${e.data})`);
+
+          if (
+            (e.data === 101 || e.data === 150) &&
+            activeOnlineResultIdx !== -1
+          ) {
+            if (
+              ytErrorRetries < 4 &&
+              activeOnlineResultIdx + 1 < onlineSearchResults.length
+            ) {
+              ytErrorRetries++;
+              showToast(
+                `Restricted track — next version try kar rahe hain (${ytErrorRetries}/4)...`,
+              );
+              setTimeout(() => {
+                playOnlineTrack(activeOnlineResultIdx + 1, true, true);
+              }, 500);
+              return;
+            }
           }
+
+          ytErrorRetries = 0;
+          showToast("Is track ke sabhi YouTube embeds restricted hain");
         }
       },
     },
@@ -773,14 +804,129 @@ function extractYouTubeId(input) {
   return match ? match[1] : null;
 }
 
+const JIOSAAVN_MIRRORS = [
+  "https://saavn.dev/api/search/songs",
+  "https://jiosaavn-api-privatecvc2.vercel.app/search/songs",
+  "https://saavn.sumit.co/api/search/songs",
+];
+
+function decodeHtmlEntities(str = "") {
+  return String(str)
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;|&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+async function fetchJioSaavnSongs(query) {
+  for (const baseUrl of JIOSAAVN_MIRRORS) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+      const res = await fetch(
+        `${baseUrl}?query=${encodeURIComponent(query)}&limit=15`,
+        { signal: controller.signal },
+      );
+      clearTimeout(timeoutId);
+
+      if (!res.ok) continue;
+      const json = await res.json();
+
+      // Different mirrors return results in slightly different shapes
+      const rawList =
+        json?.data?.results || json?.results || json?.data || [];
+      if (!Array.isArray(rawList) || rawList.length === 0) continue;
+
+      const mapped = rawList
+        .map((item) => {
+          const downloads = item.downloadUrl || item.media_url || [];
+          let streamUrl = "";
+
+          if (Array.isArray(downloads) && downloads.length > 0) {
+            const best =
+              downloads.find((d) => d.quality === "320kbps") ||
+              downloads.find((d) => d.quality === "160kbps") ||
+              downloads[downloads.length - 1];
+            streamUrl = best?.url || best?.link || "";
+          } else if (typeof downloads === "string") {
+            streamUrl = downloads;
+          }
+
+          if (!streamUrl) return null;
+
+          const images = item.image || [];
+          const coverUrl = Array.isArray(images)
+            ? images[images.length - 1]?.url ||
+              images[images.length - 1]?.link ||
+              "./Apple_music_logo.webp"
+            : typeof images === "string"
+              ? images.replace("150x150", "500x500")
+              : "./Apple_music_logo.webp";
+
+          const title = decodeHtmlEntities(item.name || item.title || "Unknown");
+          const artist = decodeHtmlEntities(
+            item.artists?.primary?.map((a) => a.name).join(", ") ||
+              item.primaryArtists ||
+              item.subtitle ||
+              "JioSaavn Stream",
+          );
+          const album = decodeHtmlEntities(
+            item.album?.name || item.album || "Single",
+          );
+
+          return {
+            title,
+            artist,
+            writtenBy: `Album: ${album} (JioSaavn Full Stream)`,
+            duration: Number(item.duration) || 210,
+            cover: coverUrl,
+            fallbackColors: [
+              "rgba(244, 63, 94, 0.45)",
+              "rgba(56, 189, 248, 0.4)",
+            ],
+            audio: streamUrl,
+            isFullStream: true,
+            lyrics: [
+              { time: 0, text: `${title} — ${artist}` },
+              { time: 5, text: "Streaming full-length audio..." },
+            ],
+          };
+        })
+        .filter(Boolean);
+
+      if (mapped.length > 0) return mapped;
+    } catch {
+      // Try next mirror if timeout/CORS/down
+    }
+  }
+  return [];
+}
+
+async function fetchYouTubeVideos(query) {
+  const ytUrl = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=12&q=${encodeURIComponent(
+    query,
+  )}&key=${YOUTUBE_API_KEY}`;
+
+  const res = await fetch(ytUrl);
+  const data = await res.json();
+
+  if (!res.ok) {
+    const reason = data?.error?.errors?.[0]?.reason || res.status;
+    throw new Error(reason);
+  }
+  return Array.isArray(data.items) ? data.items : [];
+}
+
 async function searchOnlineTracks(term) {
   const cleanTerm = term.trim();
+  const currentSearchId = ++latestSearchId;
+
   if (!cleanTerm) {
     queueList.innerHTML = `<p class="text-xs text-white/40 text-center py-6">Song ka naam type karo ya YouTube link paste karo...</p>`;
     return;
   }
 
-  // 1. Direct YouTube URL Paste (Zero API key required)
+  // 1. Direct YouTube URL Paste (0 API quota used)
   const pastedId = extractYouTubeId(cleanTerm);
   if (pastedId) {
     onlineSearchResults = [
@@ -800,27 +946,40 @@ async function searchOnlineTracks(term) {
     return;
   }
 
+  // 2. Persistent Cache Check
+  const cacheKey = `saavn_${cleanTerm.toLowerCase()}`;
+  if (searchCache.has(cacheKey)) {
+    onlineSearchResults = searchCache.get(cacheKey);
+    renderOnlineResultsList(onlineSearchResults);
+    return;
+  }
+
   queueList.innerHTML = `<p class="text-xs text-white/50 text-center py-6 animate-pulse">Searching "${cleanTerm}"...</p>`;
 
-  // 2. YouTube Data API v3 Search (If YOUTUBE_API_KEY is set)
+  // 3. Primary Engine: Multi-Mirror JioSaavn Full-Length Search (No Quota Limit)
+  const saavnTracks = await fetchJioSaavnSongs(cleanTerm);
+  if (currentSearchId !== latestSearchId) return;
+
+  if (saavnTracks.length > 0) {
+    onlineSearchResults = saavnTracks;
+    searchCache.set(cacheKey, onlineSearchResults);
+    saveSearchCache();
+    renderOnlineResultsList(onlineSearchResults);
+    return;
+  }
+
+  // 4. Secondary Engine: YouTube Data API v3
   if (YOUTUBE_API_KEY) {
     try {
-      const ytUrl = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=12&q=${encodeURIComponent(
-        cleanTerm + " audio",
-      )}&key=${YOUTUBE_API_KEY}`;
+      const items = await fetchYouTubeVideos(`${cleanTerm} song`);
+      if (currentSearchId !== latestSearchId) return;
 
-      const res = await fetch(ytUrl);
-      const data = await res.json();
-
-      if (Array.isArray(data.items) && data.items.length > 0) {
-        onlineSearchResults = data.items.map((item) => {
-          const decodedTitle = item.snippet.title
-            .replace(/&quot;/g, '"')
-            .replace(/&#39;/g, "'")
-            .replace(/&amp;/g, "&");
+      if (items.length > 0) {
+        onlineSearchResults = items.map((item) => {
+          const decodedTitle = decodeHtmlEntities(item.snippet.title);
           return {
             title: decodedTitle,
-            artist: item.snippet.channelTitle,
+            artist: item.snippet.channelTitle.replace(" - Topic", ""),
             writtenBy: "YouTube Full-Length Stream",
             duration: 210,
             cover:
@@ -840,16 +999,20 @@ async function searchOnlineTracks(term) {
           };
         });
 
+        searchCache.set(cacheKey, onlineSearchResults);
+        saveSearchCache();
         renderOnlineResultsList(onlineSearchResults);
         return;
       }
     } catch {
-      // Fallback to iTunes if quota exceeds or network fails
+      // Silently move to iTunes fallback
     }
   }
 
-  // 3. Fallback: iTunes Search API (Official 30s Previews)
-  await searchItunesFallback(cleanTerm);
+  // 5. Final Fallback: iTunes 30s Previews
+  if (currentSearchId === latestSearchId) {
+    await searchItunesFallback(cleanTerm);
+  }
 }
 
 async function searchItunesFallback(cleanTerm) {
@@ -904,11 +1067,11 @@ function renderOnlineResultsList(results) {
             <div class="text-xs font-semibold truncate text-white flex items-center gap-1.5">
               <span class="truncate">${song.title}</span>
               <span class="text-[9px] px-1.5 py-0.5 rounded ${
-                song.ytVideoId
+                song.isFullStream
                   ? "bg-rose-500/20 text-rose-300"
                   : "bg-white/10 text-white/60"
               } shrink-0">
-                ${song.ytVideoId ? "FULL" : "30s"}
+                ${song.isFullStream ? "FULL" : "30s"}
               </span>
             </div>
             <div class="text-[11px] text-white/50 truncate">${song.artist}</div>
@@ -927,9 +1090,14 @@ function renderOnlineResultsList(results) {
     .join("");
 }
 
-window.playOnlineTrack = function (resultIndex, playNow = true) {
+window.playOnlineTrack = function (resultIndex, playNow = true, isRetry = false) {
   const selected = onlineSearchResults[resultIndex];
   if (!selected) return;
+
+  if (!isRetry) {
+    ytErrorRetries = 0;
+  }
+  activeOnlineResultIdx = resultIndex;
 
   let existingIndex = songs.findIndex((s) =>
     selected.ytVideoId
@@ -1126,9 +1294,16 @@ queueSearchInput.addEventListener("input", (e) => {
   const val = e.target.value;
   if (queueFilterMode === "online") {
     clearTimeout(onlineSearchDebounce);
-    onlineSearchDebounce = setTimeout(() => searchOnlineTracks(val), 450);
+    onlineSearchDebounce = setTimeout(() => searchOnlineTracks(val), 850);
   } else {
     renderQueue(val);
+  }
+});
+
+queueSearchInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && queueFilterMode === "online") {
+    clearTimeout(onlineSearchDebounce);
+    searchOnlineTracks(e.target.value);
   }
 });
 
