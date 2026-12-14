@@ -502,6 +502,173 @@ function pausePlayback() {
   setPlayPauseUI(false);
 }
 
+// =========================================================
+// LRCLIB API: REAL TIME-SYNCED LYRICS FETCHER & CACHE
+// =========================================================
+const LYRICS_CACHE_KEY = "apple_music_lyrics_cache_v1";
+const lyricsCache = new Map(
+  JSON.parse(localStorage.getItem(LYRICS_CACHE_KEY) || "[]"),
+);
+let latestLyricsRequestId = 0;
+
+function saveLyricsCache() {
+  try {
+    const entries = Array.from(lyricsCache.entries()).slice(-60);
+    localStorage.setItem(LYRICS_CACHE_KEY, JSON.stringify(entries));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function cleanMetadataForLyrics(text = "") {
+  return String(text)
+    .replace(/\(.*?\)|\[.*?\]/g, "") // Remove (Official Video), [Lyrics], etc.
+    .replace(/feat\..*|ft\..*/gi, "") // Remove feat./ft. credits
+    .replace(/\|.*|- Topic/gi, "")
+    .split(",")[0] // Use primary artist if multiple
+    .trim();
+}
+
+function parseLrcLyrics(lrcString) {
+  if (!lrcString || typeof lrcString !== "string") return [];
+  const lines = lrcString.split("\n");
+  const parsed = [];
+  const timeRegex = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g;
+
+  for (const rawLine of lines) {
+    const matches = [...rawLine.matchAll(timeRegex)];
+    if (matches.length === 0) continue;
+
+    const lyricText = rawLine.replace(timeRegex, "").trim();
+    if (!lyricText) continue;
+
+    for (const match of matches) {
+      const minutes = parseInt(match[1], 10);
+      const seconds = parseInt(match[2], 10);
+      const msPart = match[3] ? match[3].padEnd(3, "0") : "000";
+      const milliseconds = parseInt(msPart, 10);
+      const totalSeconds = minutes * 60 + seconds + milliseconds / 1000;
+
+      parsed.push({
+        time: Number(totalSeconds.toFixed(2)),
+        text: lyricText,
+      });
+    }
+  }
+
+  return parsed.sort((a, b) => a.time - b.time);
+}
+
+function renderLyricsLines(lyricsArray, isSynced = true) {
+  if (!Array.isArray(lyricsArray) || lyricsArray.length === 0) {
+    lyricsContainer.innerHTML = `<p class="text-xl font-semibold text-white/40">Is track ke lyrics available nahi hain</p>`;
+    return;
+  }
+
+  lyricsContainer.innerHTML = lyricsArray
+    .map((l) =>
+      isSynced
+        ? `<p data-time="${l.time}" onclick="seekToLyric(${l.time})" class="lyric-line text-2xl sm:text-[26px] font-bold leading-snug text-white/40 hover:text-white cursor-pointer transition-colors duration-300">${l.text}</p>`
+        : `<p class="text-xl sm:text-[22px] font-semibold leading-relaxed text-white/75">${l.text}</p>`,
+    )
+    .join("");
+}
+
+async function fetchAndRenderLyrics(song, songIndex) {
+  const requestId = ++latestLyricsRequestId;
+  const cleanTitle = cleanMetadataForLyrics(song.title);
+  const cleanArtist = cleanMetadataForLyrics(song.artist);
+  const cacheKey = `${cleanTitle.toLowerCase()}::${cleanArtist.toLowerCase()}`;
+
+  // 1. Check LocalStorage Cache First
+  if (lyricsCache.has(cacheKey)) {
+    const cached = lyricsCache.get(cacheKey);
+    songs[songIndex].lyrics = cached.lines;
+    songs[songIndex].isSyncedLyrics = cached.isSynced;
+    lastActiveLyricIdx = -1;
+    renderLyricsLines(cached.lines, cached.isSynced);
+    return;
+  }
+
+  // Show loading state only for streamed/online tracks without pre-written lyrics
+  const isPlaceholderLyric =
+    !song.lyrics ||
+    song.lyrics.length <= 2 ||
+    song.lyrics[0]?.text?.includes("Shadows fading softly");
+
+  if (!isPlaceholderLyric) {
+    renderLyricsLines(song.lyrics, true);
+    return;
+  }
+
+  lyricsContainer.innerHTML = `<p class="text-lg font-medium text-white/45 animate-pulse">Fetching synced lyrics...</p>`;
+
+  try {
+    // 2. Try Exact Match Endpoint First
+    let record = null;
+    const getUrl = `https://lrclib.net/api/get?track_name=${encodeURIComponent(
+      cleanTitle,
+    )}&artist_name=${encodeURIComponent(cleanArtist)}`;
+
+    const getRes = await fetch(getUrl);
+    if (getRes.ok) {
+      record = await getRes.json();
+    } else {
+      // 3. Fallback to Broad Search Endpoint
+      const searchUrl = `https://lrclib.net/api/search?q=${encodeURIComponent(
+        `${cleanTitle} ${cleanArtist}`,
+      )}`;
+      const searchRes = await fetch(searchUrl);
+      if (searchRes.ok) {
+        const results = await searchRes.json();
+        if (Array.isArray(results) && results.length > 0) {
+          record =
+            results.find((r) => r.syncedLyrics) ||
+            results.find((r) => r.plainLyrics) ||
+            results[0];
+        }
+      }
+    }
+
+    if (requestId !== latestLyricsRequestId) return;
+
+    if (record?.syncedLyrics) {
+      const syncedLines = parseLrcLyrics(record.syncedLyrics);
+      if (syncedLines.length > 0) {
+        songs[songIndex].lyrics = syncedLines;
+        songs[songIndex].isSyncedLyrics = true;
+        lyricsCache.set(cacheKey, { lines: syncedLines, isSynced: true });
+        saveLyricsCache();
+        lastActiveLyricIdx = -1;
+        renderLyricsLines(syncedLines, true);
+        return;
+      }
+    }
+
+    if (record?.plainLyrics) {
+      const plainLines = record.plainLyrics
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((text) => ({ time: 0, text }));
+
+      songs[songIndex].lyrics = plainLines;
+      songs[songIndex].isSyncedLyrics = false;
+      lyricsCache.set(cacheKey, { lines: plainLines, isSynced: false });
+      saveLyricsCache();
+      renderLyricsLines(plainLines, false);
+      return;
+    }
+
+    // Fallback if no lyrics found on LRCLIB
+    renderLyricsLines([], false);
+  } catch {
+    if (requestId === latestLyricsRequestId) {
+      renderLyricsLines(song.lyrics || [], true);
+    }
+  }
+}
+
 function loadSong(index, autoPlay = false) {
   currentIdx = (index + songs.length) % songs.length;
   const song = songs[currentIdx];
@@ -563,12 +730,7 @@ function loadSong(index, autoPlay = false) {
     }
   }
 
-  lyricsContainer.innerHTML = song.lyrics
-    .map(
-      (l) =>
-        `<p data-time="${l.time}" onclick="seekToLyric(${l.time})" class="lyric-line text-2xl sm:text-[26px] font-bold leading-snug text-white/40 hover:text-white cursor-pointer transition-colors duration-300">${l.text}</p>`,
-    )
-    .join("");
+fetchAndRenderLyrics(song, currentIdx);
 
   updateTimeline(0, song.duration);
   updateFavoriteUI();
