@@ -96,6 +96,35 @@ const songs = [
   },
 ];
 
+const SAVED_TRACKS_KEY = "apple_music_saved_tracks_v1";
+
+function loadSavedOnlineTracks() {
+  try {
+    const raw = localStorage.getItem(SAVED_TRACKS_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(list)) {
+      list.forEach((track) => {
+        if (track && track.title && (track.audio || track.ytVideoId)) {
+          songs.push({ ...track, isSavedOnline: true });
+        }
+      });
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function persistOnlineTracks() {
+  try {
+    const customTracks = songs.filter((s) => s.isSavedOnline).slice(-100); // Max 100 saved online songs
+    localStorage.setItem(SAVED_TRACKS_KEY, JSON.stringify(customTracks));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+loadSavedOnlineTracks();
+
 // =========================================================
 // CORE STATE & DUAL-ENGINE REFERENCES (HTML5 + YOUTUBE)
 // =========================================================
@@ -336,6 +365,11 @@ function setPlayPauseUI(playing) {
   if ("mediaSession" in navigator) {
     navigator.mediaSession.playbackState = playing ? "playing" : "paused";
   }
+  if (playing) {
+    startAmbientVisualizer();
+  } else {
+    resetVisualizerTransforms();
+  }
 }
 
 function syncVolumeUI(normalizedVol) {
@@ -374,6 +408,103 @@ function updateAmbientWaveFromImage(imgEl, fallbacks) {
     waveLayer1.style.background = `radial-gradient(circle at 30% 35%, ${fallbacks[0]}, transparent 60%)`;
     waveLayer2.style.background = `radial-gradient(circle at 72% 68%, ${fallbacks[1]}, transparent 62%)`;
   }
+}
+
+// =========================================================
+// REAL-TIME BEAT-REACTIVE AMBIENT VISUALIZER
+// =========================================================
+let audioCtx = null;
+let analyserNode = null;
+let freqDataArray = null;
+let isWebAudioConnected = false;
+let visualizerRafId = null;
+let smoothBass = 0;
+
+function initWebAudioAnalyser() {
+  if (isWebAudioConnected) return;
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+
+    audioCtx = new AudioContextClass();
+    const source = audioCtx.createMediaElementSource(audio);
+    analyserNode = audioCtx.createAnalyser();
+    analyserNode.fftSize = 128;
+    analyserNode.smoothingTimeConstant = 0.82;
+
+    source.connect(analyserNode);
+    analyserNode.connect(audioCtx.destination);
+
+    freqDataArray = new Uint8Array(analyserNode.frequencyBinCount);
+    isWebAudioConnected = true;
+  } catch {
+    // Fallback to rhythmic pulse if browser restricts Web Audio
+  }
+}
+
+function resetVisualizerTransforms() {
+  smoothBass = 0;
+  if (waveLayer1) {
+    waveLayer1.style.transform = "scale(1)";
+    waveLayer1.style.opacity = "0.85";
+  }
+  if (waveLayer2) {
+    waveLayer2.style.transform = "scale(1)";
+    waveLayer2.style.opacity = "0.8";
+  }
+  if (albumCover) {
+    albumCover.style.transform = "scale(1)";
+  }
+}
+
+function startAmbientVisualizer() {
+  if (visualizerRafId) return;
+
+  const renderFrame = (timestamp) => {
+    if (!isPlaying) {
+      visualizerRafId = null;
+      resetVisualizerTransforms();
+      return;
+    }
+
+    let rawEnergy = 0;
+    const isBlobAudio =
+      activeEngine === "html5" && audio.src?.startsWith("blob:");
+
+    if (isBlobAudio && isWebAudioConnected && analyserNode && freqDataArray) {
+      analyserNode.getByteFrequencyData(freqDataArray);
+      // Sample low-end bass bins (0..5)
+      let sum = 0;
+      for (let i = 0; i < 6; i++) sum += freqDataArray[i];
+      rawEnergy = sum / (6 * 255);
+    } else {
+      // Smooth rhythmic pulse for external JioSaavn / YouTube streams
+      const t = timestamp * 0.0045;
+      rawEnergy = 0.25 + 0.22 * Math.sin(t) + 0.12 * Math.sin(t * 2.1);
+    }
+
+    smoothBass += (rawEnergy - smoothBass) * 0.18;
+
+    const scale1 = (1 + smoothBass * 0.22).toFixed(3);
+    const scale2 = (1 + smoothBass * 0.28).toFixed(3);
+    const coverScale = (1 + smoothBass * 0.025).toFixed(3);
+    const opacity1 = Math.min(1, 0.72 + smoothBass * 0.35).toFixed(2);
+
+    if (waveLayer1) {
+      waveLayer1.style.transform = `scale(${scale1})`;
+      waveLayer1.style.opacity = opacity1;
+    }
+    if (waveLayer2) {
+      waveLayer2.style.transform = `scale(${scale2})`;
+    }
+    if (albumCover) {
+      albumCover.style.transform = `scale(${coverScale})`;
+    }
+
+    visualizerRafId = requestAnimationFrame(renderFrame);
+  };
+
+  visualizerRafId = requestAnimationFrame(renderFrame);
 }
 
 function formatTime(sec) {
@@ -476,6 +607,11 @@ function startPlayback() {
       showToast("YouTube player ready ho raha hai, 1 sec mein try karo");
     }
     return;
+  }
+
+  if (audio.src?.startsWith("blob:")) {
+    initWebAudioAnalyser();
+    if (audioCtx?.state === "suspended") audioCtx.resume().catch(() => {});
   }
 
   audio
@@ -730,12 +866,13 @@ function loadSong(index, autoPlay = false) {
     }
   }
 
-fetchAndRenderLyrics(song, currentIdx);
+  fetchAndRenderLyrics(song, currentIdx);
 
   updateTimeline(0, song.duration);
   updateFavoriteUI();
   updateMediaSession(song);
   savePlayerState();
+  applyPlaybackRate(SPEED_OPTIONS[currentSpeedIdx]);
   if (queueFilterMode !== "online") {
     renderQueue(queueSearchInput?.value || "");
   }
@@ -824,6 +961,15 @@ function getNextSongIndex(isAutoEnded = false) {
 }
 
 function playNextSong(isAutoEnded = false) {
+  if (isAutoEnded && sleepMode === "end_of_track") {
+    pausePlayback();
+    updateTimeline(0, songs[currentIdx].duration);
+    sleepMode = "off";
+    updateSleepMenuLabel();
+    showToast("Sleep Timer: Track complete — playback stopped");
+    return;
+  }
+
   const nextIndex = getNextSongIndex(isAutoEnded);
   if (nextIndex === -1) {
     pausePlayback();
@@ -995,8 +1141,7 @@ async function fetchJioSaavnSongs(query) {
       const json = await res.json();
 
       // Different mirrors return results in slightly different shapes
-      const rawList =
-        json?.data?.results || json?.results || json?.data || [];
+      const rawList = json?.data?.results || json?.results || json?.data || [];
       if (!Array.isArray(rawList) || rawList.length === 0) continue;
 
       const mapped = rawList
@@ -1025,7 +1170,9 @@ async function fetchJioSaavnSongs(query) {
               ? images.replace("150x150", "500x500")
               : "./Apple_music_logo.webp";
 
-          const title = decodeHtmlEntities(item.name || item.title || "Unknown");
+          const title = decodeHtmlEntities(
+            item.name || item.title || "Unknown",
+          );
           const artist = decodeHtmlEntities(
             item.artists?.primary?.map((a) => a.name).join(", ") ||
               item.primaryArtists ||
@@ -1215,9 +1362,9 @@ function renderOnlineResultsList(results) {
   queueList.innerHTML = results
     .map(
       (song, idx) => `
-      <div class="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-white/[0.08] text-white/80 transition">
+      <div class="w-full flex items-center gap-2 p-2 rounded-xl hover:bg-white/[0.08] text-white/80 transition">
         <button
-          onclick="playOnlineTrack(${idx}, true)"
+          onclick="playOnlineTrack(${idx}, 'now')"
           class="flex items-center gap-3 min-w-0 flex-1 text-left"
         >
           <img
@@ -1240,7 +1387,14 @@ function renderOnlineResultsList(results) {
           </div>
         </button>
         <button
-          onclick="playOnlineTrack(${idx}, false)"
+          onclick="playOnlineTrack(${idx}, 'next')"
+          class="px-2 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-medium text-white/80 hover:text-white shrink-0 transition"
+          title="Play Next"
+        >
+          Next
+        </button>
+        <button
+          onclick="playOnlineTrack(${idx}, 'queue')"
           class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white/75 hover:text-white flex items-center justify-center shrink-0 transition"
           title="Add to Queue"
         >
@@ -1252,7 +1406,7 @@ function renderOnlineResultsList(results) {
     .join("");
 }
 
-window.playOnlineTrack = function (resultIndex, playNow = true, isRetry = false) {
+window.playOnlineTrack = function (resultIndex, mode = "now", isRetry = false) {
   const selected = onlineSearchResults[resultIndex];
   if (!selected) return;
 
@@ -1267,12 +1421,29 @@ window.playOnlineTrack = function (resultIndex, playNow = true, isRetry = false)
       : s.title === selected.title && s.audio === selected.audio,
   );
 
-  if (existingIndex === -1) {
-    songs.push(selected);
-    existingIndex = songs.length - 1;
+  const trackObj = { ...selected, isSavedOnline: true };
+
+  if (mode === "next") {
+    const insertAt = Math.min(songs.length, currentIdx + 1);
+    if (existingIndex !== -1 && existingIndex !== currentIdx) {
+      const [moved] = songs.splice(existingIndex, 1);
+      const adjustedInsert = existingIndex < insertAt ? insertAt - 1 : insertAt;
+      songs.splice(adjustedInsert, 0, moved);
+    } else if (existingIndex === -1) {
+      songs.splice(insertAt, 0, trackObj);
+    }
+    persistOnlineTracks();
+    showToast(`"${selected.title}" agla play hoga`);
+    return;
   }
 
-  if (playNow) {
+  if (existingIndex === -1) {
+    songs.push(trackObj);
+    existingIndex = songs.length - 1;
+    persistOnlineTracks();
+  }
+
+  if (mode === "now") {
     loadSong(existingIndex, true);
   } else {
     showToast(`"${selected.title}" queue mein add ho gaya`);
@@ -1313,6 +1484,114 @@ copyTrackBtn?.addEventListener("click", () => {
     .then(() => showToast("Copied track info"))
     .catch(() => {});
 });
+
+// =========================================================
+// PLAYBACK SPEED & SLEEP TIMER (DYNAMIC CONTEXT MENU ITEMS)
+// =========================================================
+const SPEED_OPTIONS = [1, 1.25, 1.5, 0.75];
+let currentSpeedIdx = 0;
+
+let sleepTimerId = null;
+let sleepMode = "off"; // "off" | "15" | "30" | "end_of_track"
+let speedMenuBtn = null;
+let sleepMenuBtn = null;
+
+function applyPlaybackRate(rate) {
+  audio.playbackRate = rate;
+  if (isYtReady && typeof ytPlayer?.setPlaybackRate === "function") {
+    try {
+      ytPlayer.setPlaybackRate(rate);
+    } catch {
+      // Ignore if current video doesn't support custom rate
+    }
+  }
+}
+
+function updateSleepMenuLabel() {
+  if (!sleepMenuBtn) return;
+  const labels = {
+    off: "Sleep Timer: Off",
+    15: "Sleep Timer: 15 min",
+    30: "Sleep Timer: 30 min",
+    end_of_track: "Sleep Timer: End of Track",
+  };
+  sleepMenuBtn.innerHTML = `<i class="ri-moon-line text-sm text-indigo-300"></i><span>${labels[sleepMode]}</span>`;
+}
+
+function cycleSleepTimer() {
+  clearTimeout(sleepTimerId);
+  sleepTimerId = null;
+
+  if (sleepMode === "off") {
+    sleepMode = "15";
+    sleepTimerId = setTimeout(
+      () => {
+        pausePlayback();
+        sleepMode = "off";
+        updateSleepMenuLabel();
+        showToast("Sleep Timer: Playback paused (15 min)");
+      },
+      15 * 60 * 1000,
+    );
+    showToast("Sleep Timer set: 15 minutes");
+  } else if (sleepMode === "15") {
+    sleepMode = "30";
+    sleepTimerId = setTimeout(
+      () => {
+        pausePlayback();
+        sleepMode = "off";
+        updateSleepMenuLabel();
+        showToast("Sleep Timer: Playback paused (30 min)");
+      },
+      30 * 60 * 1000,
+    );
+    showToast("Sleep Timer set: 30 minutes");
+  } else if (sleepMode === "30") {
+    sleepMode = "end_of_track";
+    showToast("Sleep Timer: Current song ke baad ruk jayega");
+  } else {
+    sleepMode = "off";
+    showToast("Sleep Timer: Off");
+  }
+
+  updateSleepMenuLabel();
+}
+
+function initExtraContextMenuControls() {
+  if (!contextMenu) return;
+
+  const divider = document.createElement("div");
+  divider.className = "h-px bg-white/10 my-1";
+  contextMenu.appendChild(divider);
+
+  speedMenuBtn = document.createElement("button");
+  speedMenuBtn.type = "button";
+  speedMenuBtn.className =
+    "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:text-white hover:bg-white/10 transition text-left";
+  speedMenuBtn.innerHTML = `<i class="ri-speed-up-line text-sm text-rose-400"></i><span>Speed: 1.0x</span>`;
+  speedMenuBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    currentSpeedIdx = (currentSpeedIdx + 1) % SPEED_OPTIONS.length;
+    const rate = SPEED_OPTIONS[currentSpeedIdx];
+    applyPlaybackRate(rate);
+    speedMenuBtn.innerHTML = `<i class="ri-speed-up-line text-sm text-rose-400"></i><span>Speed: ${rate}x</span>`;
+    showToast(`Playback Speed: ${rate}x`);
+  });
+  contextMenu.appendChild(speedMenuBtn);
+
+  sleepMenuBtn = document.createElement("button");
+  sleepMenuBtn.type = "button";
+  sleepMenuBtn.className =
+    "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:text-white hover:bg-white/10 transition text-left";
+  updateSleepMenuLabel();
+  sleepMenuBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    cycleSleepTimer();
+  });
+  contextMenu.appendChild(sleepMenuBtn);
+}
+
+initExtraContextMenuControls();
 
 function toggleLyricsPanel(forceState) {
   isLyricsOpen = typeof forceState === "boolean" ? forceState : !isLyricsOpen;
@@ -1358,34 +1637,61 @@ function renderQueue(filterText = "") {
     .map((song) => {
       const isCurrent = song.originalIndex === currentIdx;
       return `
-        <button
-          onclick="playFromQueue(${song.originalIndex})"
-          class="w-full flex items-center gap-3 p-2 rounded-xl text-left transition ${
+        <div
+          class="w-full flex items-center gap-2 p-2 rounded-xl transition ${
             isCurrent
               ? "bg-white/15 text-white ring-1 ring-white/15"
               : "hover:bg-white/[0.08] text-white/75"
           }"
         >
-          <img
-            src="${song.cover}"
-            alt="${song.title}"
-            class="w-10 h-10 rounded-lg object-cover shrink-0"
-          />
-          <div class="min-w-0 flex-1">
-            <div class="text-xs font-semibold truncate flex items-center gap-1.5">
-              <span>${song.title}</span>
-              ${isCurrent ? '<i class="ri-volume-up-fill text-[11px] text-rose-400"></i>' : ""}
+          <button
+            onclick="playFromQueue(${song.originalIndex})"
+            class="flex items-center gap-3 min-w-0 flex-1 text-left"
+          >
+            <img
+              src="${song.cover}"
+              alt="${song.title}"
+              class="w-10 h-10 rounded-lg object-cover shrink-0"
+            />
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-semibold truncate flex items-center gap-1.5">
+                <span class="truncate">${song.title}</span>
+                ${isCurrent ? '<i class="ri-volume-up-fill text-[11px] text-rose-400 shrink-0"></i>' : ""}
+              </div>
+              <div class="text-[11px] text-white/50 truncate">${song.artist}</div>
             </div>
-            <div class="text-[11px] text-white/50 truncate">${song.artist}</div>
-          </div>
+          </button>
           <span class="text-[10px] text-white/40 tabular-nums shrink-0">
             ${formatTime(song.duration)}
           </span>
-        </button>
+          ${
+            song.isSavedOnline && !isCurrent
+              ? `<button
+                  onclick="removeFromQueue(${song.originalIndex})"
+                  class="w-6 h-6 rounded-full hover:bg-rose-500/20 text-white/40 hover:text-rose-400 flex items-center justify-center shrink-0 transition"
+                  title="Remove from Queue"
+                >
+                  <i class="ri-close-line text-sm"></i>
+                </button>`
+              : ""
+          }
+        </div>
       `;
     })
     .join("");
 }
+
+window.removeFromQueue = function (index) {
+  if (index < 0 || index >= songs.length || index === currentIdx) return;
+  const [removed] = songs.splice(index, 1);
+  if (index < currentIdx) {
+    currentIdx--;
+  }
+  persistOnlineTracks();
+  savePlayerState();
+  renderQueue(queueSearchInput?.value || "");
+  showToast(`Removed "${removed.title}"`);
+};
 
 window.playFromQueue = function (index) {
   loadSong(index, true);
