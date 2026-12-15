@@ -1,4 +1,27 @@
 // =========================================================
+// IOS NATIVE AUDIO PIPELINE BYPASS (TOP OF apple_music.js)
+// Keeps Lock Screen Controls, Background Speed & Pause 100% Native on iPhone
+// =========================================================
+(function enableIosNativeAudioPipeline() {
+  const isIOS =
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+  if (isIOS && window.AudioContext) {
+    const OrigCreateMediaSource = AudioContext.prototype.createMediaElementSource;
+    AudioContext.prototype.createMediaElementSource = function (mediaEl) {
+      // Let <audio> play directly through iOS native AVFoundation (fixes speed drift, lock screen & pause)
+      if (mediaEl && mediaEl.tagName === "AUDIO") {
+        const silentGain = this.createGain();
+        silentGain.gain.value = 0;
+        return silentGain;
+      }
+      return OrigCreateMediaSource.call(this, mediaEl);
+    };
+  }
+})();
+
+// =========================================================
 // CONFIGURATION: PASTE YOUR YOUTUBE DATA API V3 KEY HERE
 // =========================================================
 const YOUTUBE_API_KEY = "AIzaSyBw2Ovubm_ZVrcLBbi9feIOqRBnlignxd0"; // <-- Apni Google Cloud YouTube Data API v3 key yahan paste karo (blank chhodne par YouTube URLs paste karke ya iTunes fallback chalega)
@@ -3781,76 +3804,51 @@ initSwipeAndHaptics();
   }
 })();
 // =========================================================
-// STEP 11: IOS WEBKIT BACKGROUND AUDIO, PAUSE & VOLUME FIX
+// STEP 11: IOS LOCK SCREEN, INSTANT PAUSE & VOLUME UI POLISH
 // =========================================================
 (function initIosAudioGuard() {
   const isIOS =
     /iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
-  // 1. Recover Web Audio API smoothly when returning from Home Screen / Lock Screen
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") {
-      if (
-        typeof audioCtx !== "undefined" &&
-        audioCtx &&
-        (audioCtx.state === "suspended" || audioCtx.state === "interrupted")
-      ) {
-        audioCtx.resume().catch(() => {});
-      }
-    }
-  });
-
-  // 2. Prevent double-stream / ghost audio when Pause is clicked on iOS
+  // Instant hard-stop for both HTML5 Audio and YouTube fallback on Pause
   const playBtn = document.getElementById("playBtn");
   if (playBtn) {
-    playBtn.addEventListener(
-      "click",
-      () => {
-        setTimeout(() => {
-          const isUiShowingPlayIcon =
-            playBtn.innerHTML.includes("play") ||
-            playBtn.querySelector(".ri-play-fill, .ri-play-line");
-
-          if (isUiShowingPlayIcon) {
-            if (typeof audio !== "undefined" && audio && !audio.paused) {
-              audio.pause();
-            }
-            if (
-              typeof ytPlayer !== "undefined" &&
-              ytPlayer &&
-              typeof ytPlayer.pauseVideo === "function"
-            ) {
-              try {
-                ytPlayer.pauseVideo();
-              } catch {}
-            }
+    playBtn.addEventListener("click", () => {
+      setTimeout(() => {
+        const iconHtml = playBtn.innerHTML.toLowerCase();
+        if (iconHtml.includes("play")) {
+          if (typeof audio !== "undefined" && audio) {
+            audio.pause();
           }
-        }, 60);
-      },
-      true,
-    );
+          if (
+            typeof ytPlayer !== "undefined" &&
+            ytPlayer &&
+            typeof ytPlayer.pauseVideo === "function"
+          ) {
+            try {
+              ytPlayer.pauseVideo();
+            } catch {}
+          }
+        }
+      }, 40);
+    });
   }
 
-  // 3. Handle iOS hardware-locked volume slider gracefully
+  // Replace non-functional WebKit volume slider on iOS with clean hardware-volume hint
   if (isIOS) {
     const volSlider =
       typeof volumeSlider !== "undefined" && volumeSlider
         ? volumeSlider
         : document.getElementById("volumeSlider");
 
-    if (volSlider) {
-      volSlider.value = volSlider.max || 100;
-      volSlider.style.opacity = "0.45";
-      const notifyHardwareVolume = (e) => {
-        e.preventDefault();
-        volSlider.value = volSlider.max || 100;
-        if (typeof showToast === "function") {
-          showToast("Use iPhone side buttons to adjust volume");
-        }
-      };
-      volSlider.addEventListener("touchstart", notifyHardwareVolume, { passive: false });
-      volSlider.addEventListener("input", notifyHardwareVolume);
+    if (volSlider && volSlider.parentElement) {
+      volSlider.style.display = "none";
+      const hint = document.createElement("span");
+      hint.textContent = "Use iPhone Volume Buttons";
+      hint.style.cssText =
+        "font-size: 11px; color: rgba(255,255,255,0.45); letter-spacing: 0.02em; user-select: none;";
+      volSlider.parentElement.insertBefore(hint, volSlider.nextSibling);
     }
   }
 })();
