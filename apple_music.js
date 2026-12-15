@@ -3855,3 +3855,516 @@ initSwipeAndHaptics();
 // Prevent iOS Safari/Brave pinch-to-zoom gestures
 document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
 document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive: false });
+
+
+
+// =========================================================
+// STEP 12: MOBILE APPLE MUSIC LYRICS MORPH & KARAOKE SYNC
+// (Sticky Header Bar with LYRICS + Native X + Track Info, No Extra X)
+// =========================================================
+(function initMobileAppleLyricsMorph() {
+  const isMobileViewport = () => window.innerWidth <= 768;
+
+  // Remove old extra floating close button if present
+  const oldExtraBtn = document.getElementById("amFixedLyricsCloseBtn");
+  if (oldExtraBtn) oldExtraBtn.remove();
+
+  if (!document.getElementById("amMobileLyricsMorphStyles")) {
+    const style = document.createElement("style");
+    style.id = "amMobileLyricsMorphStyles";
+    style.textContent = `
+      @media (max-width: 768px) {
+        /* Sticky top wrapper containing LYRICS + X row and Track Cover/Title/Artist */
+        #amStickyLyricsTop {
+          position: sticky;
+          top: 0;
+          z-index: 40;
+          background: linear-gradient(
+            180deg,
+            rgba(18, 18, 20, 0.96) 0%,
+            rgba(18, 18, 20, 0.88) 78%,
+            rgba(18, 18, 20, 0) 100%
+          );
+          backdrop-filter: blur(18px);
+          -webkit-backdrop-filter: blur(18px);
+          padding-bottom: 14px;
+          margin-bottom: 6px;
+        }
+
+        #amMobileLyricsHeader {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          width: 100%;
+          padding: 6px 2px 2px 2px;
+          animation: amHeaderFadeIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        @keyframes amHeaderFadeIn {
+          from { opacity: 0; transform: translateY(-8px) scale(0.97); }
+          to   { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        #amMobileLyricsHeader img {
+          width: 44px;
+          height: 44px;
+          border-radius: 10px;
+          object-fit: cover;
+          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+          flex-shrink: 0;
+          cursor: pointer;
+        }
+
+        /* Depth-of-Field Blur on Lyrics Lines */
+        .am-lyric-line {
+          transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+                      opacity 0.34s ease,
+                      filter 0.34s ease,
+                      color 0.22s ease !important;
+          transform-origin: left center;
+        }
+        .am-lyric-line.is-active {
+          opacity: 1 !important;
+          filter: blur(0px) !important;
+          transform: scale(1) !important;
+          color: #ffffff !important;
+        }
+        .am-lyric-line.is-near {
+          opacity: 0.38 !important;
+          filter: blur(1px) !important;
+          transform: scale(0.97) !important;
+        }
+        .am-lyric-line.is-far {
+          opacity: 0.24 !important;
+          filter: blur(2px) !important;
+          transform: scale(0.95) !important;
+        }
+        .am-lyrics-scrolling .am-lyric-line {
+          filter: blur(0px) !important;
+          opacity: 0.78 !important;
+        }
+        .am-lyrics-scrolling .am-lyric-line.is-active {
+          opacity: 1 !important;
+        }
+
+        /* Word-by-word progressive bright fill inside active line */
+        .am-lyric-word {
+          display: inline-block;
+          color: rgba(255, 255, 255, 0.38);
+          transition: color 0.14s linear, text-shadow 0.18s ease;
+        }
+        .am-lyric-word.is-sung {
+          color: #ffffff;
+          text-shadow: 0 0 16px rgba(255, 255, 255, 0.32);
+        }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  let scrollClearTimer = null;
+  let lastActiveLine = null;
+
+  function getElements() {
+    const cover =
+      document.getElementById("albumCover") ||
+      document.getElementById("coverImg") ||
+      document.querySelector("img[alt*='Cover' i], img[src*='saavn'], img[src*='ytimg'], img[src*='mzstatic']");
+
+    const title =
+      document.getElementById("songTitle") ||
+      document.getElementById("trackTitle") ||
+      document.querySelector("h1, h2, [data-song-title], .song-title");
+
+    const artist =
+      document.getElementById("songArtist") ||
+      document.getElementById("artistName") ||
+      (title && title.nextElementSibling) ||
+      document.querySelector("[data-song-artist], .song-artist");
+
+    const lyricsBox =
+      document.getElementById("lyricsContainer") ||
+      document.getElementById("lyricsBox") ||
+      document.getElementById("lyricsContent") ||
+      document.querySelector("[data-lyrics-container], .lyrics-container");
+
+    const lyricsBtn =
+      document.getElementById("lyricsBtn") ||
+      document.querySelector("[data-lyrics-toggle], button[title*='Lyrics' i]");
+
+    return { cover, title, artist, lyricsBox, lyricsBtn };
+  }
+
+  function isLyricsPanelOpen(lyricsBox) {
+    if (!lyricsBox) return false;
+    const panel = lyricsBox.closest("[id*='lyrics' i], [class*='lyrics' i]") || lyricsBox;
+    const style = getComputedStyle(panel);
+    return (
+      style.display !== "none" &&
+      style.visibility !== "hidden" &&
+      !panel.classList.contains("hidden") &&
+      panel.offsetHeight > 0
+    );
+  }
+
+  function closeLyricsPanel() {
+    const { lyricsBox, lyricsBtn } = getElements();
+    const panel = lyricsBox?.closest("[id*='lyrics' i], [class*='lyrics' i]") || lyricsBox;
+    const nativeClose = panel?.querySelector(
+      "[id*='close' i], [class*='close' i], button[aria-label*='Close' i], button",
+    );
+
+    if (nativeClose && nativeClose !== lyricsBtn) {
+      nativeClose.click();
+    } else if (lyricsBtn && isLyricsPanelOpen(lyricsBox)) {
+      lyricsBtn.click();
+    }
+
+    setTimeout(() => {
+      if (panel && isLyricsPanelOpen(lyricsBox)) {
+        panel.classList.add("hidden");
+        panel.style.display = "none";
+      }
+      document.body.classList.remove("am-lyrics-open");
+    }, 40);
+  }
+
+  function ensureStickyMobileLyricsTop() {
+    const { cover, title, artist, lyricsBox } = getElements();
+    if (!lyricsBox || !lyricsBox.parentElement) return null;
+
+    const container = lyricsBox.parentElement;
+    let stickyTop = document.getElementById("amStickyLyricsTop");
+
+    if (!stickyTop) {
+      stickyTop = document.createElement("div");
+      stickyTop.id = "amStickyLyricsTop";
+
+      // Move existing native 'LYRICS + X' header row inside stickyTop so it stays fixed too
+      const existingTopRow = lyricsBox.previousElementSibling;
+      container.insertBefore(stickyTop, lyricsBox);
+      if (existingTopRow && existingTopRow !== stickyTop) {
+        stickyTop.appendChild(existingTopRow);
+      }
+
+      const trackHeader = document.createElement("div");
+      trackHeader.id = "amMobileLyricsHeader";
+      trackHeader.innerHTML = `
+        <img id="amMiniLyricsCover" src="" alt="Cover" title="Close Lyrics" />
+        <div style="flex:1; min-width:0;">
+          <div id="amMiniLyricsTitle" style="font-size:15px; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
+          <div id="amMiniLyricsArtist" style="font-size:13px; color:rgba(255,255,255,0.62); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
+        </div>
+      `;
+
+      trackHeader.querySelector("#amMiniLyricsCover").addEventListener("click", (e) => {
+        e.stopPropagation();
+        closeLyricsPanel();
+      });
+
+      stickyTop.appendChild(trackHeader);
+    }
+
+    const miniCover = document.getElementById("amMiniLyricsCover");
+    const miniTitle = document.getElementById("amMiniLyricsTitle");
+    const miniArtist = document.getElementById("amMiniLyricsArtist");
+
+    const titleText = title?.textContent?.trim();
+    const artistText = artist?.textContent?.trim();
+
+    if (miniCover && cover?.src && miniCover.src !== cover.src) miniCover.src = cover.src;
+    if (miniTitle && titleText) miniTitle.textContent = titleText;
+    if (miniArtist && artistText && artistText !== titleText) miniArtist.textContent = artistText;
+
+    return stickyTop;
+  }
+
+  function splitLineIntoWords(lineEl) {
+    if (!lineEl || lineEl.dataset.wordsSplit === "1") return;
+    const raw = lineEl.textContent.trim();
+    if (!raw) return;
+    lineEl.dataset.rawLyric = raw;
+    lineEl.dataset.wordsSplit = "1";
+    lineEl.innerHTML = raw
+      .split(/\s+/)
+      .map((w) => `<span class="am-lyric-word">${w}</span>`)
+      .join(" ");
+  }
+
+  function restoreLineText(lineEl) {
+    if (!lineEl || lineEl.dataset.wordsSplit !== "1") return;
+    lineEl.textContent = lineEl.dataset.rawLyric || lineEl.textContent;
+    delete lineEl.dataset.wordsSplit;
+  }
+
+  function updateLyricsDepthAndWordGlow() {
+    if (!isMobileViewport()) {
+      document.body.classList.remove("am-lyrics-open");
+      return;
+    }
+
+    const { lyricsBox } = getElements();
+    if (!lyricsBox || !isLyricsPanelOpen(lyricsBox)) {
+      document.body.classList.remove("am-lyrics-open");
+      return;
+    }
+
+    document.body.classList.add("am-lyrics-open");
+    ensureStickyMobileLyricsTop();
+
+    const lines = Array.from(lyricsBox.children).filter(
+      (el) => el.id !== "amStickyLyricsTop" && el.textContent.trim().length > 0,
+    );
+    if (!lines.length) return;
+
+    let activeIdx = lines.findIndex(
+      (el) =>
+        el.classList.contains("active") ||
+        el.classList.contains("text-white") ||
+        el.getAttribute("aria-current") === "true",
+    );
+
+    if (activeIdx === -1) activeIdx = 0;
+    const activeEl = lines[activeIdx];
+
+    if (lastActiveLine && lastActiveLine !== activeEl) {
+      restoreLineText(lastActiveLine);
+    }
+    lastActiveLine = activeEl;
+
+    lines.forEach((el, idx) => {
+      const dist = Math.abs(idx - activeIdx);
+      el.classList.add("am-lyric-line");
+      el.classList.remove("is-active", "is-near", "is-far");
+
+      if (dist === 0) {
+        el.classList.add("is-active");
+        splitLineIntoWords(el);
+      } else if (dist === 1) {
+        el.classList.add("is-near");
+      } else if (dist <= 5) {
+        el.classList.add("is-far");
+      }
+    });
+
+    const words = activeEl.querySelectorAll(".am-lyric-word");
+    if (words.length > 0) {
+      const now = performance.now();
+      if (!activeEl.dataset.lineStartMs) {
+        activeEl.dataset.lineStartMs = String(now);
+      }
+      const elapsed = (now - Number(activeEl.dataset.lineStartMs)) / 1000;
+      const ratio = Math.min(1, Math.max(0.08, elapsed / 3.2));
+      const litCount = Math.ceil(words.length * ratio);
+
+      words.forEach((w, i) => {
+        w.classList.toggle("is-sung", i < litCount);
+      });
+    }
+  }
+
+  const { lyricsBox } = getElements();
+  if (lyricsBox) {
+    lyricsBox.addEventListener(
+      "touchstart",
+      () => {
+        lyricsBox.classList.add("am-lyrics-scrolling");
+        clearTimeout(scrollClearTimer);
+        scrollClearTimer = setTimeout(() => {
+          lyricsBox.classList.remove("am-lyrics-scrolling");
+        }, 1800);
+      },
+      { passive: true },
+    );
+  }
+
+  setInterval(() => {
+    if (document.visibilityState === "visible") {
+      updateLyricsDepthAndWordGlow();
+    }
+  }, 150);
+})();
+
+// =========================================================
+// STEP 13: DIRECT SEARCH BAR + TABS PINNING ON KEYBOARD OPEN
+// Prevents Playlist Drawer From Closing When Tapping Tabs or Typing
+// =========================================================
+(function initMobileKeyboardTabGuard() {
+  const isMobileViewport = () => window.innerWidth <= 768;
+
+  if (!document.getElementById("amMobileKeyboardGuardStyles")) {
+    const style = document.createElement("style");
+    style.id = "amMobileKeyboardGuardStyles";
+    style.textContent = `
+      @media (max-width: 768px) {
+        #amFloatingSearchDock {
+          position: fixed !important;
+          left: 10px !important;
+          right: 10px !important;
+          z-index: 999999 !important;
+          background: rgba(24, 24, 27, 0.98) !important;
+          backdrop-filter: blur(20px) !important;
+          -webkit-backdrop-filter: blur(20px) !important;
+          border: 1px solid rgba(255, 255, 255, 0.16) !important;
+          border-radius: 16px !important;
+          padding: 10px 12px !important;
+          box-shadow: 0 14px 34px rgba(0, 0, 0, 0.85) !important;
+          display: flex !important;
+          flex-direction: column !important;
+          gap: 10px !important;
+        }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  let tabRow = null;
+  let tabRowPlaceholder = null;
+  let searchRow = null;
+  let searchRowPlaceholder = null;
+  let interactingWithDock = false;
+
+  function locateTargets(focusedInput) {
+    const input =
+      focusedInput ||
+      document.querySelector("input[placeholder*='Search' i], input[type='search']");
+    if (!input) return false;
+
+    searchRow = input.parentElement;
+
+    const allBtn = Array.from(document.querySelectorAll("button, span, div")).find(
+      (el) => el.children.length === 0 && el.textContent.trim().toLowerCase() === "all",
+    );
+
+    if (allBtn) {
+      let row = allBtn.parentElement;
+      if (row && !row.textContent.toLowerCase().includes("online") && row.parentElement) {
+        row = row.parentElement;
+      }
+      tabRow = row;
+    }
+
+    return Boolean(searchRow);
+  }
+
+  function mountFloatingDock(focusedInput) {
+    if (!locateTargets(focusedInput)) return;
+
+    let dock = document.getElementById("amFloatingSearchDock");
+    if (!dock) {
+      dock = document.createElement("div");
+      dock.id = "amFloatingSearchDock";
+      document.body.appendChild(dock);
+
+      // Stop outside-click handlers from closing the playlist drawer when tapping inside dock
+      const markDockTouch = (e) => {
+        interactingWithDock = true;
+        e.stopPropagation();
+        setTimeout(() => {
+          interactingWithDock = false;
+        }, 350);
+      };
+      dock.addEventListener("pointerdown", markDockTouch, true);
+      dock.addEventListener("touchstart", markDockTouch, { capture: true, passive: true });
+      dock.addEventListener("click", (e) => e.stopPropagation(), false);
+
+      if (tabRow && tabRow.parentElement !== dock) {
+        tabRowPlaceholder = document.createElement("div");
+        tabRowPlaceholder.style.height = `${tabRow.offsetHeight || 36}px`;
+        tabRow.parentElement.insertBefore(tabRowPlaceholder, tabRow);
+        dock.appendChild(tabRow);
+      }
+
+      if (searchRow && searchRow.parentElement !== dock) {
+        const selStart = focusedInput?.selectionStart;
+        const selEnd = focusedInput?.selectionEnd;
+
+        searchRowPlaceholder = document.createElement("div");
+        searchRowPlaceholder.style.height = `${searchRow.offsetHeight || 42}px`;
+        searchRow.parentElement.insertBefore(searchRowPlaceholder, searchRow);
+        dock.appendChild(searchRow);
+
+        if (focusedInput) {
+          focusedInput.focus({ preventScroll: true });
+          if (typeof selStart === "number") {
+            try {
+              focusedInput.setSelectionRange(selStart, selEnd);
+            } catch {}
+          }
+        }
+      }
+    }
+
+    const vv = window.visualViewport;
+    const visualTop = vv ? Math.max(0, vv.offsetTop) : 0;
+    dock.style.top = `${visualTop + 6}px`;
+  }
+
+  function unmountFloatingDock() {
+    const dock = document.getElementById("amFloatingSearchDock");
+    if (!dock) return;
+
+    if (tabRow && tabRowPlaceholder && tabRowPlaceholder.parentElement) {
+      tabRowPlaceholder.parentElement.insertBefore(tabRow, tabRowPlaceholder);
+      tabRowPlaceholder.remove();
+    }
+    if (searchRow && searchRowPlaceholder && searchRowPlaceholder.parentElement) {
+      searchRowPlaceholder.parentElement.insertBefore(searchRow, searchRowPlaceholder);
+      searchRowPlaceholder.remove();
+    }
+
+    tabRowPlaceholder = null;
+    searchRowPlaceholder = null;
+    dock.remove();
+  }
+
+  function syncDockPosition() {
+    if (!isMobileViewport()) return;
+    const dock = document.getElementById("amFloatingSearchDock");
+    if (!dock) return;
+
+    const vv = window.visualViewport;
+    const visualTop = vv ? Math.max(0, vv.offsetTop) : 0;
+    dock.style.top = `${visualTop + 6}px`;
+
+    // Unmount only when keyboard has actually closed and user isn't tapping a tab
+    const active = document.activeElement;
+    const isInputStillFocused =
+      active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA");
+    const isKeyboardClosed = vv ? vv.height > window.innerHeight * 0.82 : !isInputStillFocused;
+
+    if (!interactingWithDock && !isInputStillFocused && isKeyboardClosed) {
+      unmountFloatingDock();
+    }
+  }
+
+  document.addEventListener("focusin", (e) => {
+    if (!isMobileViewport()) return;
+    const target = e.target;
+    if (
+      target &&
+      target.tagName === "INPUT" &&
+      (target.type === "search" ||
+        target.type === "text" ||
+        (target.placeholder && target.placeholder.toLowerCase().includes("search")))
+    ) {
+      mountFloatingDock(target);
+      setTimeout(syncDockPosition, 80);
+      setTimeout(syncDockPosition, 260);
+    }
+  });
+
+  document.addEventListener("focusout", () => {
+    if (!isMobileViewport()) return;
+    setTimeout(() => {
+      if (interactingWithDock) return;
+      const active = document.activeElement;
+      const dock = document.getElementById("amFloatingSearchDock");
+      if (dock && active && dock.contains(active)) return;
+      syncDockPosition();
+    }, 220);
+  });
+
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", syncDockPosition);
+    window.visualViewport.addEventListener("scroll", syncDockPosition);
+  }
+})();
