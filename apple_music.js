@@ -3780,3 +3780,77 @@ initSwipeAndHaptics();
     ctxMenu.appendChild(btn);
   }
 })();
+// =========================================================
+// STEP 11: IOS WEBKIT BACKGROUND AUDIO, PAUSE & VOLUME FIX
+// =========================================================
+(function initIosAudioGuard() {
+  const isIOS =
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+  // 1. Recover Web Audio API smoothly when returning from Home Screen / Lock Screen
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      if (
+        typeof audioCtx !== "undefined" &&
+        audioCtx &&
+        (audioCtx.state === "suspended" || audioCtx.state === "interrupted")
+      ) {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+  });
+
+  // 2. Prevent double-stream / ghost audio when Pause is clicked on iOS
+  const playBtn = document.getElementById("playBtn");
+  if (playBtn) {
+    playBtn.addEventListener(
+      "click",
+      () => {
+        setTimeout(() => {
+          const isUiShowingPlayIcon =
+            playBtn.innerHTML.includes("play") ||
+            playBtn.querySelector(".ri-play-fill, .ri-play-line");
+
+          if (isUiShowingPlayIcon) {
+            if (typeof audio !== "undefined" && audio && !audio.paused) {
+              audio.pause();
+            }
+            if (
+              typeof ytPlayer !== "undefined" &&
+              ytPlayer &&
+              typeof ytPlayer.pauseVideo === "function"
+            ) {
+              try {
+                ytPlayer.pauseVideo();
+              } catch {}
+            }
+          }
+        }, 60);
+      },
+      true,
+    );
+  }
+
+  // 3. Handle iOS hardware-locked volume slider gracefully
+  if (isIOS) {
+    const volSlider =
+      typeof volumeSlider !== "undefined" && volumeSlider
+        ? volumeSlider
+        : document.getElementById("volumeSlider");
+
+    if (volSlider) {
+      volSlider.value = volSlider.max || 100;
+      volSlider.style.opacity = "0.45";
+      const notifyHardwareVolume = (e) => {
+        e.preventDefault();
+        volSlider.value = volSlider.max || 100;
+        if (typeof showToast === "function") {
+          showToast("Use iPhone side buttons to adjust volume");
+        }
+      };
+      volSlider.addEventListener("touchstart", notifyHardwareVolume, { passive: false });
+      volSlider.addEventListener("input", notifyHardwareVolume);
+    }
+  }
+})();
