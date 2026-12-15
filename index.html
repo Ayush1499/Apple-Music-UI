@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
     <title>Apple Music Fullscreen UI</title>
     <link
       rel="shortcut icon"
@@ -16,6 +19,28 @@
     />
 
     <style>
+      html,
+      body {
+        touch-action: pan-x pan-y;
+        -ms-touch-action: pan-x pan-y;
+        overscroll-behavior-y: none;
+        -webkit-text-size-adjust: 100%;
+      }
+
+      /* Double-tap zoom prevent karne ke liye */
+      button,
+      a,
+      input,
+      [role="button"] {
+        touch-action: manipulation;
+      }
+
+      /* iPhone Safari/Brave par search bar tap karne par auto-zoom rokne ke liye */
+      input,
+      textarea,
+      select {
+        font-size: 16px !important;
+      }
       body {
         font-family:
           -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI",
@@ -82,9 +107,12 @@
       }
     </style>
     <link rel="manifest" href="./manifest.json" />
-  <meta name="theme-color" content="#09090b" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#09090b" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
   </head>
   <body
     class="relative h-dvh w-screen text-white flex flex-col overflow-hidden"
@@ -459,13 +487,12 @@
       ></div>
     </aside>
 
-
-<!-- Viewport-Safe Hidden YouTube Audio Engine -->
-<div
-  class="fixed bottom-0 right-0 w-10 h-10 opacity-[0.01] pointer-events-none -z-50 overflow-hidden"
->
-  <div id="ytPlayerContainer"></div>
-</div>
+    <!-- Viewport-Safe Hidden YouTube Audio Engine -->
+    <div
+      class="fixed bottom-0 right-0 w-10 h-10 opacity-[0.01] pointer-events-none -z-50 overflow-hidden"
+    >
+      <div id="ytPlayerContainer"></div>
+    </div>
 
     <!-- Official YouTube IFrame Player API -->
     <script src="https://www.youtube.com/iframe_api"></script>

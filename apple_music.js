@@ -3852,3 +3852,6 @@ initSwipeAndHaptics();
     }
   }
 })();
+// Prevent iOS Safari/Brave pinch-to-zoom gestures
+document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
+document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive: false });
