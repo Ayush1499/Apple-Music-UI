@@ -8,7 +8,8 @@
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
   if (isIOS && window.AudioContext) {
-    const OrigCreateMediaSource = AudioContext.prototype.createMediaElementSource;
+    const OrigCreateMediaSource =
+      AudioContext.prototype.createMediaElementSource;
     AudioContext.prototype.createMediaElementSource = function (mediaEl) {
       // Let <audio> play directly through iOS native AVFoundation (fixes speed drift, lock screen & pause)
       if (mediaEl && mediaEl.tagName === "AUDIO") {
@@ -3123,8 +3124,6 @@ initSwipeAndHaptics();
 // =========================================================
 // =========================================================
 
-
-
 // STEP 8 (WARM & SILKY): DOLBY ATMOS / SPATIAL STAGE ENGINE
 // (Punchy Bass + Harshness-Free Treble at 80-100% Volume)
 // =========================================================
@@ -3393,21 +3392,35 @@ initSwipeAndHaptics();
     [
       "previoustrack",
       () => {
-        triggerControl("prevBtn", typeof playPrev === "function" ? playPrev : null);
+        triggerControl(
+          "prevBtn",
+          typeof playPrev === "function" ? playPrev : null,
+        );
       },
     ],
     [
       "nexttrack",
       () => {
-        triggerControl("nextBtn", typeof playNext === "function" ? playNext : null);
+        triggerControl(
+          "nextBtn",
+          typeof playNext === "function" ? playNext : null,
+        );
       },
     ],
     [
       "seekto",
       (details) => {
         if (!details || !Number.isFinite(details.seekTime)) return;
-        if (typeof audio !== "undefined" && audio && audio.src && Number.isFinite(audio.duration)) {
-          audio.currentTime = Math.min(audio.duration, Math.max(0, details.seekTime));
+        if (
+          typeof audio !== "undefined" &&
+          audio &&
+          audio.src &&
+          Number.isFinite(audio.duration)
+        ) {
+          audio.currentTime = Math.min(
+            audio.duration,
+            Math.max(0, details.seekTime),
+          );
         } else if (
           typeof ytPlayer !== "undefined" &&
           ytPlayer &&
@@ -3432,8 +3445,16 @@ initSwipeAndHaptics();
       "seekforward",
       (details) => {
         const skip = details?.seekOffset || 10;
-        if (typeof audio !== "undefined" && audio && audio.src && Number.isFinite(audio.duration)) {
-          audio.currentTime = Math.min(audio.duration, (audio.currentTime || 0) + skip);
+        if (
+          typeof audio !== "undefined" &&
+          audio &&
+          audio.src &&
+          Number.isFinite(audio.duration)
+        ) {
+          audio.currentTime = Math.min(
+            audio.duration,
+            (audio.currentTime || 0) + skip,
+          );
         }
       },
     ],
@@ -3457,7 +3478,9 @@ initSwipeAndHaptics();
       document.querySelector("[data-song-artist]");
     const coverEl =
       document.getElementById("albumCover") ||
-      document.querySelector("img[alt*='Cover'], img[src*='saavn'], img[src*='ytimg']");
+      document.querySelector(
+        "img[alt*='Cover'], img[src*='saavn'], img[src*='ytimg']",
+      );
 
     const title = titleEl ? titleEl.textContent.trim() : "Apple Music";
     const artist = artistEl ? artistEl.textContent.trim() : "Unknown Artist";
@@ -3551,7 +3574,9 @@ initSwipeAndHaptics();
       document.querySelector("[data-song-artist]");
     const coverEl =
       document.getElementById("albumCover") ||
-      document.querySelector("img[alt*='Cover'], img[src*='saavn'], img[src*='ytimg']");
+      document.querySelector(
+        "img[alt*='Cover'], img[src*='saavn'], img[src*='ytimg']",
+      );
 
     const title = titleEl ? titleEl.textContent.trim() : "Not Playing";
     const artist = artistEl ? artistEl.textContent.trim() : "Apple Music";
@@ -3563,7 +3588,10 @@ initSwipeAndHaptics();
     if (typeof audio !== "undefined" && audio && audio.src) {
       isPlaying = !audio.paused;
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
-        progressPct = Math.min(100, Math.max(0, (audio.currentTime / audio.duration) * 100));
+        progressPct = Math.min(
+          100,
+          Math.max(0, (audio.currentTime / audio.duration) * 100),
+        );
       }
     } else if (
       typeof ytPlayer !== "undefined" &&
@@ -3574,7 +3602,8 @@ initSwipeAndHaptics();
         isPlaying = ytPlayer.getPlayerState() === 1;
         const dur = ytPlayer.getDuration() || 0;
         const cur = ytPlayer.getCurrentTime() || 0;
-        if (dur > 0) progressPct = Math.min(100, Math.max(0, (cur / dur) * 100));
+        if (dur > 0)
+          progressPct = Math.min(100, Math.max(0, (cur / dur) * 100));
       } catch {}
     }
 
@@ -3679,9 +3708,19 @@ initSwipeAndHaptics();
     const next = rootDoc.getElementById("amMiniNext");
     const close = rootDoc.getElementById("amMiniClose");
 
-    if (prev) prev.onclick = () => triggerMainBtn("prevBtn", typeof playPrev === "function" ? playPrev : null);
+    if (prev)
+      prev.onclick = () =>
+        triggerMainBtn(
+          "prevBtn",
+          typeof playPrev === "function" ? playPrev : null,
+        );
     if (play) play.onclick = () => triggerMainBtn("playBtn");
-    if (next) next.onclick = () => triggerMainBtn("nextBtn", typeof playNext === "function" ? playNext : null);
+    if (next)
+      next.onclick = () =>
+        triggerMainBtn(
+          "nextBtn",
+          typeof playNext === "function" ? playNext : null,
+        );
     if (close) close.onclick = onClose;
   }
 
@@ -3734,7 +3773,8 @@ initSwipeAndHaptics();
           width: 340,
           height: 76,
         });
-        pipWindow.document.body.style.cssText = "margin:0; padding:0; background:#141418; overflow:hidden;";
+        pipWindow.document.body.style.cssText =
+          "margin:0; padding:0; background:#141418; overflow:hidden;";
         pipWindow.document.body.innerHTML = buildMiniCardMarkup();
 
         wireMiniEvents(pipWindow.document, closeMiniPlayer);
@@ -3853,19 +3893,20 @@ initSwipeAndHaptics();
   }
 })();
 // Prevent iOS Safari/Brave pinch-to-zoom gestures
-document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
-document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive: false });
-
-
+document.addEventListener("gesturestart", (e) => e.preventDefault(), {
+  passive: false,
+});
+document.addEventListener("gesturechange", (e) => e.preventDefault(), {
+  passive: false,
+});
 
 // =========================================================
 // STEP 12: MOBILE APPLE MUSIC LYRICS MORPH & KARAOKE SYNC
-// (Sticky Header Bar with LYRICS + Native X + Track Info, No Extra X)
+// (Fixed: Uniform Depth-of-Field Blur Beyond Line 5 & No Bottom Highlight on Tap)
 // =========================================================
 (function initMobileAppleLyricsMorph() {
   const isMobileViewport = () => window.innerWidth <= 768;
 
-  // Remove old extra floating close button if present
   const oldExtraBtn = document.getElementById("amFixedLyricsCloseBtn");
   if (oldExtraBtn) oldExtraBtn.remove();
 
@@ -3874,7 +3915,6 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive:
     style.id = "amMobileLyricsMorphStyles";
     style.textContent = `
       @media (max-width: 768px) {
-        /* Sticky top wrapper containing LYRICS + X row and Track Cover/Title/Artist */
         #amStickyLyricsTop {
           position: sticky;
           top: 0;
@@ -3913,13 +3953,25 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive:
           cursor: pointer;
         }
 
-        /* Depth-of-Field Blur on Lyrics Lines */
+        /* Default all non-active lyric lines to dimmed + blurred & remove mobile tap highlight */
         .am-lyric-line {
+          opacity: 0.24 !important;
+          filter: blur(2px) !important;
+          transform: scale(0.95) !important;
+          -webkit-tap-highlight-color: transparent !important;
+          user-select: none !important;
+          -webkit-user-select: none !important;
+          outline: none !important;
           transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
                       opacity 0.34s ease,
                       filter 0.34s ease,
                       color 0.22s ease !important;
           transform-origin: left center;
+        }
+        .am-lyric-line:active,
+        .am-lyric-line:focus {
+          background: transparent !important;
+          outline: none !important;
         }
         .am-lyric-line.is-active {
           opacity: 1 !important;
@@ -3937,15 +3989,16 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive:
           filter: blur(2px) !important;
           transform: scale(0.95) !important;
         }
+
+        /* Temporarily unblur while user is actively finger-scrolling */
         .am-lyrics-scrolling .am-lyric-line {
           filter: blur(0px) !important;
-          opacity: 0.78 !important;
+          opacity: 0.72 !important;
         }
         .am-lyrics-scrolling .am-lyric-line.is-active {
           opacity: 1 !important;
         }
 
-        /* Word-by-word progressive bright fill inside active line */
         .am-lyric-word {
           display: inline-block;
           color: rgba(255, 255, 255, 0.38);
@@ -3967,7 +4020,9 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive:
     const cover =
       document.getElementById("albumCover") ||
       document.getElementById("coverImg") ||
-      document.querySelector("img[alt*='Cover' i], img[src*='saavn'], img[src*='ytimg'], img[src*='mzstatic']");
+      document.querySelector(
+        "img[alt*='Cover' i], img[src*='saavn'], img[src*='ytimg'], img[src*='mzstatic']",
+      );
 
     const title =
       document.getElementById("songTitle") ||
@@ -3995,7 +4050,8 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive:
 
   function isLyricsPanelOpen(lyricsBox) {
     if (!lyricsBox) return false;
-    const panel = lyricsBox.closest("[id*='lyrics' i], [class*='lyrics' i]") || lyricsBox;
+    const panel =
+      lyricsBox.closest("[id*='lyrics' i], [class*='lyrics' i]") || lyricsBox;
     const style = getComputedStyle(panel);
     return (
       style.display !== "none" &&
@@ -4007,7 +4063,8 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive:
 
   function closeLyricsPanel() {
     const { lyricsBox, lyricsBtn } = getElements();
-    const panel = lyricsBox?.closest("[id*='lyrics' i], [class*='lyrics' i]") || lyricsBox;
+    const panel =
+      lyricsBox?.closest("[id*='lyrics' i], [class*='lyrics' i]") || lyricsBox;
     const nativeClose = panel?.querySelector(
       "[id*='close' i], [class*='close' i], button[aria-label*='Close' i], button",
     );
@@ -4038,7 +4095,6 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive:
       stickyTop = document.createElement("div");
       stickyTop.id = "amStickyLyricsTop";
 
-      // Move existing native 'LYRICS + X' header row inside stickyTop so it stays fixed too
       const existingTopRow = lyricsBox.previousElementSibling;
       container.insertBefore(stickyTop, lyricsBox);
       if (existingTopRow && existingTopRow !== stickyTop) {
@@ -4055,10 +4111,12 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive:
         </div>
       `;
 
-      trackHeader.querySelector("#amMiniLyricsCover").addEventListener("click", (e) => {
-        e.stopPropagation();
-        closeLyricsPanel();
-      });
+      trackHeader
+        .querySelector("#amMiniLyricsCover")
+        .addEventListener("click", (e) => {
+          e.stopPropagation();
+          closeLyricsPanel();
+        });
 
       stickyTop.appendChild(trackHeader);
     }
@@ -4070,9 +4128,11 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive:
     const titleText = title?.textContent?.trim();
     const artistText = artist?.textContent?.trim();
 
-    if (miniCover && cover?.src && miniCover.src !== cover.src) miniCover.src = cover.src;
+    if (miniCover && cover?.src && miniCover.src !== cover.src)
+      miniCover.src = cover.src;
     if (miniTitle && titleText) miniTitle.textContent = titleText;
-    if (miniArtist && artistText && artistText !== titleText) miniArtist.textContent = artistText;
+    if (miniArtist && artistText && artistText !== titleText)
+      miniArtist.textContent = artistText;
 
     return stickyTop;
   }
@@ -4140,7 +4200,8 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive:
         splitLineIntoWords(el);
       } else if (dist === 1) {
         el.classList.add("is-near");
-      } else if (dist <= 5) {
+      } else {
+        // Apply consistent blur & dimming to ALL remaining lines (dist >= 2)
         el.classList.add("is-far");
       }
     });
@@ -4163,17 +4224,24 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive:
 
   const { lyricsBox } = getElements();
   if (lyricsBox) {
+    // Only unblur on actual drag/scroll movement, NOT on a simple tap
     lyricsBox.addEventListener(
-      "touchstart",
+      "touchmove",
       () => {
         lyricsBox.classList.add("am-lyrics-scrolling");
         clearTimeout(scrollClearTimer);
         scrollClearTimer = setTimeout(() => {
           lyricsBox.classList.remove("am-lyrics-scrolling");
-        }, 1800);
+        }, 1400);
       },
       { passive: true },
     );
+
+    // Refresh active line immediately when user taps a lyric line to seek
+    lyricsBox.addEventListener("click", () => {
+      lyricsBox.classList.remove("am-lyrics-scrolling");
+      setTimeout(updateLyricsDepthAndWordGlow, 30);
+    });
   }
 
   setInterval(() => {
@@ -4184,187 +4252,1025 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive:
 })();
 
 // =========================================================
-// STEP 13: DIRECT SEARCH BAR + TABS PINNING ON KEYBOARD OPEN
-// Prevents Playlist Drawer From Closing When Tapping Tabs or Typing
+// STEP 13: LOCKED QUEUE DRAWER HEIGHT (NO BOTTOM SHRINK) & INSTANT LIVE RECOMMENDATIONS
+// 1. Locks drawer with static px height (zero dvh/vh dependency) so keyboard never shrinks it from bottom
+// 2. Renders live song recommendations immediately while typing in Online tab (no Done/Enter needed)
 // =========================================================
-(function initMobileKeyboardTabGuard() {
-  const isMobileViewport = () => window.innerWidth <= 768;
+(function initMobilePlaylistGuard() {
+  const isMobile = () => window.innerWidth <= 768;
 
-  if (!document.getElementById("amMobileKeyboardGuardStyles")) {
+  const oldDock = document.getElementById("amFloatingSearchDock");
+  if (oldDock) oldDock.remove();
+
+  document.body.classList.remove("am-kb-open", "am-online-scroll-lock");
+  document.documentElement.classList.remove("am-online-scroll-lock");
+
+  if (!document.getElementById("amPermanentMobileGuardStyles")) {
     const style = document.createElement("style");
-    style.id = "amMobileKeyboardGuardStyles";
+    style.id = "amPermanentMobileGuardStyles";
     style.textContent = `
+      /* Pure static px height so opening keyboard NEVER shrinks the drawer from the bottom */
+      .am-fixed-drawer {
+        height: 390px !important;
+        min-height: 390px !important;
+        max-height: 390px !important;
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: hidden !important;
+        box-sizing: border-box !important;
+      }
+
+      .am-fixed-drawer > * {
+        flex-shrink: 0 !important;
+      }
+
+.am-fixed-drawer > [class*="overflow-y"],
+      .am-fixed-drawer > #playlistList,
+      .am-fixed-drawer > #songList,
+      .am-fixed-drawer [class*="overflow-y"] {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        overflow-y: auto !important;
+        scrollbar-gutter: stable !important;
+        overscroll-behavior: contain !important;
+        -webkit-overflow-scrolling: touch !important;
+      }
+
       @media (max-width: 768px) {
-        #amFloatingSearchDock {
+        /* Static 370px height (no vh/dvh) + bottom:auto prevents bottom clipping when iOS keyboard opens */
+        .am-fixed-drawer {
           position: fixed !important;
+          top: calc(var(--am-vv-top, 0px) + 12px) !important;
           left: 10px !important;
           right: 10px !important;
-          z-index: 999999 !important;
-          background: rgba(24, 24, 27, 0.98) !important;
-          backdrop-filter: blur(20px) !important;
-          -webkit-backdrop-filter: blur(20px) !important;
-          border: 1px solid rgba(255, 255, 255, 0.16) !important;
-          border-radius: 16px !important;
-          padding: 10px 12px !important;
-          box-shadow: 0 14px 34px rgba(0, 0, 0, 0.85) !important;
-          display: flex !important;
-          flex-direction: column !important;
-          gap: 10px !important;
+          bottom: auto !important;
+          height: 370px !important;
+          min-height: 370px !important;
+          max-height: 370px !important;
+          margin: 0 !important;
+          transform: none !important;
+          z-index: 99999 !important;
         }
+      }
+
+      .am-live-rec-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: 12px;
+        cursor: pointer;
+        transition: background 0.15s ease;
+      }
+      .am-live-rec-item:hover,
+      .am-live-rec-item:active {
+        background: rgba(255, 255, 255, 0.12);
+      }
+
+@keyframes amTabFade {
+        from { opacity: 0.85; }
+        to   { opacity: 1; }
+      }
+      .am-tab-fade {
+        animation: amTabFade 0.12s ease-out both;
       }
     `;
     document.head.appendChild(style);
   }
 
-  let tabRow = null;
-  let tabRowPlaceholder = null;
-  let searchRow = null;
-  let searchRowPlaceholder = null;
-  let interactingWithDock = false;
+  let activeTab = "all";
+  let userTappedInput = false;
+  let blockAutoFocusUntil = 0;
+  let liveSearchTimer = null;
+  let activeAbortCtrl = null;
+  let isDispatchingLiveSearch = false;
 
-  function locateTargets(focusedInput) {
-    const input =
-      focusedInput ||
-      document.querySelector("input[placeholder*='Search' i], input[type='search']");
-    if (!input) return false;
-
-    searchRow = input.parentElement;
-
-    const allBtn = Array.from(document.querySelectorAll("button, span, div")).find(
-      (el) => el.children.length === 0 && el.textContent.trim().toLowerCase() === "all",
+  function getSearchInput() {
+    return document.querySelector(
+      "input[placeholder*='Search' i], input[type='search']",
     );
-
-    if (allBtn) {
-      let row = allBtn.parentElement;
-      if (row && !row.textContent.toLowerCase().includes("online") && row.parentElement) {
-        row = row.parentElement;
-      }
-      tabRow = row;
-    }
-
-    return Boolean(searchRow);
   }
 
-  function mountFloatingDock(focusedInput) {
-    if (!locateTargets(focusedInput)) return;
+  function getSongListContainer() {
+    const drawer = findDrawerCard();
+    if (drawer) {
+      return (
+        drawer.querySelector("#playlistList") ||
+        drawer.querySelector("#songList") ||
+        drawer.querySelector('[class*="overflow-y"]')
+      );
+    }
+    return (
+      document.getElementById("playlistList") ||
+      document.getElementById("songList") ||
+      document.querySelector('[class*="overflow-y"]')
+    );
+  }
 
-    let dock = document.getElementById("amFloatingSearchDock");
-    if (!dock) {
-      dock = document.createElement("div");
-      dock.id = "amFloatingSearchDock";
-      document.body.appendChild(dock);
+  function findTabButton(name) {
+    const els = Array.from(document.querySelectorAll("button, span, div"));
+    return els.find(
+      (el) =>
+        el.children.length === 0 &&
+        el.textContent.trim().toLowerCase() === name,
+    );
+  }
 
-      // Stop outside-click handlers from closing the playlist drawer when tapping inside dock
-      const markDockTouch = (e) => {
-        interactingWithDock = true;
-        e.stopPropagation();
-        setTimeout(() => {
-          interactingWithDock = false;
-        }, 350);
-      };
-      dock.addEventListener("pointerdown", markDockTouch, true);
-      dock.addEventListener("touchstart", markDockTouch, { capture: true, passive: true });
-      dock.addEventListener("click", (e) => e.stopPropagation(), false);
+  function isOnlineModeActive() {
+    if (activeTab === "online") return true;
+    const input = getSearchInput();
+    if (input && (input.placeholder || "").toLowerCase().includes("youtube")) {
+      activeTab = "online";
+      return true;
+    }
+    const onlineBtn = findTabButton("online");
+    const target = onlineBtn?.closest("button") || onlineBtn;
+    if (target) {
+      const cls = (target.className || "").toLowerCase();
+      if (
+        cls.includes("bg-white") ||
+        cls.includes("active") ||
+        target.getAttribute("aria-selected") === "true"
+      ) {
+        activeTab = "online";
+        return true;
+      }
+    }
+    return false;
+  }
 
-      if (tabRow && tabRow.parentElement !== dock) {
-        tabRowPlaceholder = document.createElement("div");
-        tabRowPlaceholder.style.height = `${tabRow.offsetHeight || 36}px`;
-        tabRow.parentElement.insertBefore(tabRowPlaceholder, tabRow);
-        dock.appendChild(tabRow);
+  function findDrawerCard() {
+    const input = getSearchInput();
+    if (!input) return null;
+
+    const explicit =
+      input.closest("#playlistDrawer") ||
+      input.closest("#playlistModal") ||
+      input.closest("#queueDrawer") ||
+      input.closest("[data-playlist-drawer]");
+    if (explicit) return explicit;
+
+    // Pick the outermost card inside the modal overlay (so inner wrapper doesn't shrink separately)
+    let node = input.parentElement;
+    let outerDrawer = null;
+    while (node && node !== document.body) {
+      const rect = node.getBoundingClientRect();
+      const isFullScreenBackdrop =
+        Math.abs(rect.width - window.innerWidth) <= 2 &&
+        Math.abs(rect.height - window.innerHeight) <= 2;
+
+      if (isFullScreenBackdrop) break;
+
+      const text = node.textContent.toLowerCase();
+      const hasTabs = text.includes("online") && text.includes("all");
+      const hasScrollableList = Boolean(
+        node.querySelector('[class*="overflow-y"], #playlistList, #songList'),
+      );
+
+      if (hasTabs && hasScrollableList) {
+        outerDrawer = node;
+      }
+      node = node.parentElement;
+    }
+
+    return outerDrawer;
+  }
+
+  function lockDrawerSize() {
+    const drawer = findDrawerCard();
+    if (drawer) {
+      document.querySelectorAll(".am-fixed-drawer").forEach((el) => {
+        if (el !== drawer) el.classList.remove("am-fixed-drawer");
+      });
+      if (!drawer.classList.contains("am-fixed-drawer")) {
+        drawer.classList.add("am-fixed-drawer");
+      }
+    }
+    return drawer;
+  }
+
+  function syncVisualViewportTop() {
+    if (!isMobile()) return;
+    const vv = window.visualViewport;
+    const topOffset = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
+    document.documentElement.style.setProperty("--am-vv-top", `${topOffset}px`);
+    lockDrawerSize();
+  }
+
+  function clearSearchSilently() {
+    const input = getSearchInput();
+    if (!input || input.value === "") return;
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    if (setter) setter.call(input, "");
+    else input.value = "";
+  }
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  // Directly fetch & render live song recommendations on every keystroke (no Done/Enter required)
+  async function fetchAndRenderLiveRecommendations(input) {
+    if (!isOnlineModeActive() || !input) return;
+    const query = input.value.trim();
+    if (query.length < 2) return;
+
+    if (activeAbortCtrl) activeAbortCtrl.abort();
+    activeAbortCtrl = new AbortController();
+    const signal = activeAbortCtrl.signal;
+
+    const list = getSongListContainer();
+    if (!list) return;
+
+    // Show subtle loading state immediately while typing
+    if (!list.querySelector(".am-live-rec-item")) {
+      list.innerHTML = `<div style="padding:18px 12px;text-align:center;font-size:13px;color:rgba(255,255,255,0.55);">Searching "${escapeHtml(query)}"...</div>`;
+    }
+
+    try {
+      const res = await fetch(
+        `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=song&limit=12`,
+        { signal },
+      );
+      const data = await res.json();
+      if (
+        signal.aborted ||
+        !isOnlineModeActive() ||
+        input.value.trim() !== query
+      )
+        return;
+
+      const results = Array.isArray(data?.results) ? data.results : [];
+      if (!results.length) {
+        list.innerHTML = `<div style="padding:18px 12px;text-align:center;font-size:13px;color:rgba(255,255,255,0.55);">No songs found for "${escapeHtml(query)}"</div>`;
+        return;
       }
 
-      if (searchRow && searchRow.parentElement !== dock) {
-        const selStart = focusedInput?.selectionStart;
-        const selEnd = focusedInput?.selectionEnd;
+      list.innerHTML = results
+        .map((item, idx) => {
+          const title = escapeHtml(item.trackName || "Unknown");
+          const artist = escapeHtml(item.artistName || "Artist");
+          const thumb = escapeHtml(
+            (item.artworkUrl100 || "").replace("100x100", "200x200"),
+          );
+          const preview = escapeHtml(item.previewUrl || "");
+          return `
+            <div class="am-live-rec-item" data-rec-idx="${idx}" data-rec-title="${title}" data-rec-artist="${artist}" data-rec-thumb="${thumb}" data-rec-url="${preview}">
+              <img src="${thumb}" alt="" style="width:42px;height:42px;border-radius:8px;object-fit:cover;flex-shrink:0;" />
+              <div style="flex:1;min-width:0;">
+                <div style="font-size:14px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${title}</div>
+                <div style="font-size:12px;color:rgba(255,255,255,0.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${artist}</div>
+              </div>
+              <span style="font-size:11px;color:rgba(255,255,255,0.65);padding:4px 10px;border-radius:999px;background:rgba(255,255,255,0.1);flex-shrink:0;">Play</span>
+            </div>
+          `;
+        })
+        .join("");
 
-        searchRowPlaceholder = document.createElement("div");
-        searchRowPlaceholder.style.height = `${searchRow.offsetHeight || 42}px`;
-        searchRow.parentElement.insertBefore(searchRowPlaceholder, searchRow);
-        dock.appendChild(searchRow);
+      list.scrollTop = 0;
 
-        if (focusedInput) {
-          focusedInput.focus({ preventScroll: true });
-          if (typeof selStart === "number") {
-            try {
-              focusedInput.setSelectionRange(selStart, selEnd);
-            } catch {}
+      // Tap any recommendation -> trigger native YouTube/Online search & playback for that exact track
+      list.querySelectorAll(".am-live-rec-item").forEach((row) => {
+        row.addEventListener("click", () => {
+          const chosenTitle = row.getAttribute("data-rec-title") || "";
+          const chosenArtist = row.getAttribute("data-rec-artist") || "";
+          const chosenThumb = row.getAttribute("data-rec-thumb") || "";
+          const chosenUrl = row.getAttribute("data-rec-url") || "";
+          const fullQuery = `${chosenTitle} ${chosenArtist}`.trim();
+
+          isDispatchingLiveSearch = true;
+          const setter = Object.getOwnPropertyDescriptor(
+            HTMLInputElement.prototype,
+            "value",
+          )?.set;
+          if (setter) setter.call(input, fullQuery);
+          else input.value = fullQuery;
+
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+          input.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "Enter",
+              code: "Enter",
+              keyCode: 13,
+              which: 13,
+              bubbles: true,
+            }),
+          );
+          input.dispatchEvent(
+            new KeyboardEvent("keyup", {
+              key: "Enter",
+              code: "Enter",
+              keyCode: 13,
+              which: 13,
+              bubbles: true,
+            }),
+          );
+
+          const form = input.closest("form");
+          if (form) {
+            form.dispatchEvent(
+              new Event("submit", { bubbles: true, cancelable: true }),
+            );
           }
-        }
-      }
-    }
 
-    const vv = window.visualViewport;
-    const visualTop = vv ? Math.max(0, vv.offsetTop) : 0;
-    dock.style.top = `${visualTop + 6}px`;
+          const btn = Array.from(
+            (input.parentElement?.parentElement || document).querySelectorAll(
+              "button",
+            ),
+          ).find((b) => {
+            const lbl = (
+              (b.id || "") +
+              " " +
+              (b.className || "") +
+              " " +
+              b.textContent
+            ).toLowerCase();
+            return lbl.includes("search") && !lbl.includes("clear");
+          });
+          if (btn) btn.click();
+
+          setTimeout(() => {
+            isDispatchingLiveSearch = false;
+          }, 50);
+
+          // Direct audio fallback if native YouTube/Online stream doesn't start within 700ms
+          setTimeout(() => {
+            const audio = document.querySelector("audio");
+            if (audio && chosenUrl && (audio.paused || !audio.src)) {
+              audio.src = chosenUrl;
+              audio.play().catch(() => {});
+              const titleEl =
+                document.getElementById("songTitle") ||
+                document.getElementById("trackTitle");
+              const artistEl =
+                document.getElementById("songArtist") ||
+                document.getElementById("artistName");
+              const coverEl =
+                document.getElementById("albumCover") ||
+                document.getElementById("coverImg");
+              if (titleEl) titleEl.textContent = chosenTitle;
+              if (artistEl) artistEl.textContent = chosenArtist;
+              if (coverEl && chosenThumb) coverEl.src = chosenThumb;
+            }
+          }, 700);
+        });
+      });
+    } catch {}
   }
 
-  function unmountFloatingDock() {
-    const dock = document.getElementById("amFloatingSearchDock");
-    if (!dock) return;
-
-    if (tabRow && tabRowPlaceholder && tabRowPlaceholder.parentElement) {
-      tabRowPlaceholder.parentElement.insertBefore(tabRow, tabRowPlaceholder);
-      tabRowPlaceholder.remove();
-    }
-    if (searchRow && searchRowPlaceholder && searchRowPlaceholder.parentElement) {
-      searchRowPlaceholder.parentElement.insertBefore(searchRow, searchRowPlaceholder);
-      searchRowPlaceholder.remove();
-    }
-
-    tabRowPlaceholder = null;
-    searchRowPlaceholder = null;
-    dock.remove();
-  }
-
-  function syncDockPosition() {
-    if (!isMobileViewport()) return;
-    const dock = document.getElementById("amFloatingSearchDock");
-    if (!dock) return;
-
-    const vv = window.visualViewport;
-    const visualTop = vv ? Math.max(0, vv.offsetTop) : 0;
-    dock.style.top = `${visualTop + 6}px`;
-
-    // Unmount only when keyboard has actually closed and user isn't tapping a tab
-    const active = document.activeElement;
-    const isInputStillFocused =
-      active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA");
-    const isKeyboardClosed = vv ? vv.height > window.innerHeight * 0.82 : !isInputStillFocused;
-
-    if (!interactingWithDock && !isInputStillFocused && isKeyboardClosed) {
-      unmountFloatingDock();
-    }
-  }
-
-  document.addEventListener("focusin", (e) => {
-    if (!isMobileViewport()) return;
+  document.addEventListener("input", (e) => {
+    if (isDispatchingLiveSearch) return;
     const target = e.target;
     if (
       target &&
       target.tagName === "INPUT" &&
       (target.type === "search" ||
         target.type === "text" ||
-        (target.placeholder && target.placeholder.toLowerCase().includes("search")))
+        (target.placeholder &&
+          target.placeholder.toLowerCase().includes("search")))
     ) {
-      mountFloatingDock(target);
-      setTimeout(syncDockPosition, 80);
-      setTimeout(syncDockPosition, 260);
+      lockDrawerSize();
+      if (isOnlineModeActive()) {
+        clearTimeout(liveSearchTimer);
+        liveSearchTimer = setTimeout(() => {
+          fetchAndRenderLiveRecommendations(target);
+        }, 250);
+      }
     }
   });
 
-  document.addEventListener("focusout", () => {
-    if (!isMobileViewport()) return;
-    setTimeout(() => {
-      if (interactingWithDock) return;
-      const active = document.activeElement;
-      const dock = document.getElementById("amFloatingSearchDock");
-      if (dock && active && dock.contains(active)) return;
-      syncDockPosition();
-    }, 220);
-  });
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      lockDrawerSize();
+
+      const queueBtn = e.target?.closest(
+        "#playlistBtn, #queueBtn, [aria-label*='Playlist' i], [aria-label*='Queue' i], [title*='Playlist' i], [title*='Queue' i]",
+      );
+      if (queueBtn) {
+        userTappedInput = false;
+        blockAutoFocusUntil = Date.now() + 600;
+        clearSearchSilently();
+        setTimeout(() => {
+          lockDrawerSize();
+          const allBtn = findTabButton("all");
+          if (allBtn && activeTab !== "all") {
+            activeTab = "all";
+            allBtn.click();
+          } else {
+            activeTab = "all";
+          }
+          const input = getSearchInput();
+          if (input && document.activeElement === input) {
+            input.blur();
+          }
+        }, 25);
+        return;
+      }
+
+      if (
+        e.target &&
+        e.target.closest("input[placeholder*='Search' i], input[type='search']")
+      ) {
+        userTappedInput = true;
+        blockAutoFocusUntil = 0;
+        lockDrawerSize();
+        return;
+      }
+
+      userTappedInput = false;
+      const target = e.target?.closest("button, span, div");
+      const txt = (target?.textContent || e.target?.textContent || "")
+        .trim()
+        .toLowerCase();
+
+      if (txt === "online" || txt === "all" || txt.includes("favorite")) {
+        const next =
+          txt === "online" ? "online" : txt === "all" ? "all" : "favorites";
+        blockAutoFocusUntil = Date.now() + 500;
+
+        if (activeTab !== next) {
+          clearSearchSilently();
+          const list = getSongListContainer();
+          if (list) {
+            list.classList.remove("am-tab-fade");
+            void list.offsetWidth;
+            list.classList.add("am-tab-fade");
+          }
+        }
+        activeTab = next;
+        setTimeout(lockDrawerSize, 20);
+        return;
+      }
+
+      const isOnlineChip =
+        txt.includes("trending hindi") ||
+        txt.includes("punjabi hits") ||
+        txt.includes("lo-fi") ||
+        txt.includes("90s bolly");
+
+      if (isOnlineChip && activeTab !== "online") {
+        blockAutoFocusUntil = Date.now() + 500;
+        const onlineBtn = findTabButton("online");
+        if (onlineBtn) {
+          activeTab = "online";
+          onlineBtn.click();
+        }
+      }
+
+      const drawer = findDrawerCard();
+      const tappedSongRow =
+        drawer &&
+        !e.target?.closest(".am-live-rec-item") &&
+        e.target?.closest(
+          '[class*="overflow-y"] > div, #playlistList > div, #songList > div',
+        );
+      if (tappedSongRow && isOnlineModeActive()) {
+        setTimeout(() => {
+          const allBtn = findTabButton("all");
+          const allTarget = allBtn?.closest("button") || allBtn;
+          const allCls = (allTarget?.className || "").toLowerCase();
+          if (allCls.includes("bg-white") || allCls.includes("active")) {
+            activeTab = "all";
+            clearSearchSilently();
+            allTarget.click();
+          }
+        }, 120);
+      }
+    },
+    true,
+  );
+
+  document.addEventListener(
+    "focusin",
+    (e) => {
+      const target = e.target;
+      if (target && target.tagName === "INPUT") {
+        if (!userTappedInput && Date.now() < blockAutoFocusUntil) {
+          target.blur();
+          return;
+        }
+        userTappedInput = false;
+        lockDrawerSize();
+        syncVisualViewportTop();
+      }
+    },
+    true,
+  );
 
   if (window.visualViewport) {
-    window.visualViewport.addEventListener("resize", syncDockPosition);
-    window.visualViewport.addEventListener("scroll", syncDockPosition);
+    window.visualViewport.addEventListener("resize", syncVisualViewportTop);
+    window.visualViewport.addEventListener("scroll", syncVisualViewportTop);
   }
+
+  lockDrawerSize();
+  document.addEventListener(
+    "click",
+    () => setTimeout(lockDrawerSize, 30),
+    true,
+  );
+})();
+
+// =========================================================
+// STEP 14: APPLE MUSIC ALBUM ART PAUSE SCALE (NO WHITE BLINK/FLASH)
+// Smoothly shrinks album art on pause without any tap-highlight, outline, or shadow flash
+// =========================================================
+(function initAlbumArtPauseScale() {
+  if (!document.getElementById("amAlbumArtPauseScaleStyles")) {
+    const style = document.createElement("style");
+    style.id = "amAlbumArtPauseScaleStyles";
+    style.textContent = `
+      .am-art-scalable,
+      .am-art-scalable * {
+        -webkit-tap-highlight-color: transparent !important;
+        outline: none !important;
+      }
+
+      .am-art-scalable {
+        transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1) !important;
+        transform-origin: center center !important;
+        will-change: transform;
+        animation: none !important;
+      }
+
+      /* Paused: shrink smoothly without changing box-shadow or brightness */
+      .am-art-scalable.am-is-paused {
+        transform: scale(0.84) !important;
+      }
+
+      /* Playing: full size */
+      .am-art-scalable.am-is-playing {
+        transform: scale(1) !important;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function findMainAlbumArtCard() {
+    const byId =
+      document.getElementById("albumCover") ||
+      document.getElementById("coverImg") ||
+      document.getElementById("albumArt") ||
+      document.getElementById("artwork");
+
+    if (byId) {
+      const parent = byId.parentElement;
+      if (
+        parent &&
+        parent !== document.body &&
+        Math.abs(parent.offsetWidth - parent.offsetHeight) < 30 &&
+        parent.offsetWidth >= 180 &&
+        parent.offsetWidth <= 480
+      ) {
+        return parent;
+      }
+      return byId;
+    }
+
+    const candidates = Array.from(document.querySelectorAll("img, div")).filter(
+      (el) => {
+        if (el.id === "amMiniLyricsCover" || el.closest("#amStickyLyricsTop"))
+          return false;
+        const rect = el.getBoundingClientRect();
+        if (
+          rect.width < 180 ||
+          rect.width > 480 ||
+          rect.height < 180 ||
+          rect.height > 480
+        ) {
+          return false;
+        }
+        if (Math.abs(rect.width - rect.height) > 35) return false;
+
+        if (el.tagName === "IMG") return true;
+        const bg = getComputedStyle(el).backgroundImage;
+        return bg && bg !== "none";
+      },
+    );
+
+    if (!candidates.length) return null;
+    candidates.sort(
+      (a, b) =>
+        b.getBoundingClientRect().width - a.getBoundingClientRect().width,
+    );
+    return candidates[0];
+  }
+
+  function isAudioCurrentlyPlaying() {
+    const media = Array.from(document.querySelectorAll("audio, video"));
+    if (media.some((m) => !m.paused && !m.ended && m.readyState > 1)) {
+      return true;
+    }
+
+    if (
+      "mediaSession" in navigator &&
+      navigator.mediaSession.playbackState === "playing"
+    ) {
+      return true;
+    }
+
+    const buttons = Array.from(document.querySelectorAll("button"));
+    for (const btn of buttons) {
+      const meta = (
+        (btn.id || "") +
+        " " +
+        (btn.className || "") +
+        " " +
+        (btn.getAttribute("aria-label") || "") +
+        " " +
+        (btn.getAttribute("title") || "") +
+        " " +
+        btn.innerHTML
+      ).toLowerCase();
+
+      if (meta.includes("play") || meta.includes("pause")) {
+        if (
+          meta.includes("pause") &&
+          !meta.includes("play-pause") &&
+          !meta.includes("playpause")
+        ) {
+          return true;
+        }
+        const rects = btn.querySelectorAll("svg rect");
+        if (rects.length === 2) return true;
+      }
+    }
+
+    return false;
+  }
+
+  function syncAlbumArtScale() {
+    const target = findMainAlbumArtCard();
+    if (!target) return;
+
+    if (!target.classList.contains("am-art-scalable")) {
+      target.classList.add("am-art-scalable");
+    }
+
+    const playing = isAudioCurrentlyPlaying();
+    if (playing) {
+      target.classList.add("am-is-playing");
+      target.classList.remove("am-is-paused");
+    } else {
+      target.classList.add("am-is-paused");
+      target.classList.remove("am-is-playing");
+    }
+  }
+
+  document.addEventListener("play", syncAlbumArtScale, true);
+  document.addEventListener("pause", syncAlbumArtScale, true);
+  document.addEventListener("ended", syncAlbumArtScale, true);
+  document.addEventListener(
+    "click",
+    () => setTimeout(syncAlbumArtScale, 30),
+    true,
+  );
+  document.addEventListener("keydown", (e) => {
+    if (e.code === "Space") setTimeout(syncAlbumArtScale, 30);
+  });
+
+  syncAlbumArtScale();
+  setInterval(() => {
+    if (document.visibilityState === "visible") {
+      syncAlbumArtScale();
+    }
+  }, 180);
+})();
+// =========================================================
+// STEP 15: REMOVE TOP-CENTER GRABBER PILL & TOP-RIGHT FLOATING BUTTON
+// Applies across ALL devices (Desktop, iOS, Android)
+// =========================================================
+(function removeTopPillAndCornerButton() {
+  if (!document.getElementById("amHideTopDecorStyles")) {
+    const style = document.createElement("style");
+    style.id = "amHideTopDecorStyles";
+    style.textContent = `
+      .am-removed-top-ui {
+        display: none !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function cleanTopElements() {
+    const vw = window.innerWidth;
+
+    // 1. Target any explicit ID/class names commonly used for the grabber pill or top-right button
+    const knownSelectors = [
+      "[id*='grabber' i]",
+      "[class*='grabber' i]",
+      "[id*='drag-handle' i]",
+      "[class*='drag-handle' i]",
+      "[id*='pill' i]",
+      "[id*='eqBtn' i]",
+      "[id*='equalizerBtn' i]",
+      "[id*='settingsBtn' i]",
+      "[aria-label*='Equalizer' i]",
+      "[title*='Equalizer' i]",
+    ];
+
+    document.querySelectorAll(knownSelectors.join(",")).forEach((el) => {
+      const rect = el.getBoundingClientRect();
+      // Only hide if positioned near the top edge (top < 60px)
+      if (rect.top >= 0 && rect.top < 60) {
+        el.classList.add("am-removed-top-ui");
+      }
+    });
+
+    // 2. Geometric scan for the 2 exact red-circled elements near top edge (top < 55px)
+    const allEls = Array.from(document.querySelectorAll("div, span, button"));
+    for (const el of allEls) {
+      if (
+        el.id === "amFloatingSearchDock" ||
+        el.id === "amStickyLyricsTop" ||
+        el.closest("#amFloatingSearchDock") ||
+        el.closest("#amStickyLyricsTop")
+      ) {
+        continue;
+      }
+
+      const rect = el.getBoundingClientRect();
+      if (
+        rect.width === 0 ||
+        rect.height === 0 ||
+        rect.top < 0 ||
+        rect.top > 55
+      ) {
+        continue;
+      }
+
+      // A) Top-center horizontal grabber pill (wide & thin, centered horizontally)
+      const centerDiff = Math.abs(rect.left + rect.width / 2 - vw / 2);
+      const isTopCenterPill =
+        el.children.length === 0 &&
+        el.textContent.trim() === "" &&
+        rect.width >= 24 &&
+        rect.width <= 72 &&
+        rect.height >= 2 &&
+        rect.height <= 10 &&
+        centerDiff < 30;
+
+      // B) Top-right small circular floating button (near right edge, top < 55px)
+      const rightGap = vw - rect.right;
+      const isTopRightCircleBtn =
+        rightGap >= 0 &&
+        rightGap <= 42 &&
+        rect.width >= 26 &&
+        rect.width <= 52 &&
+        rect.height >= 26 &&
+        rect.height <= 52 &&
+        Math.abs(rect.width - rect.height) <= 8;
+
+      if (isTopCenterPill || isTopRightCircleBtn) {
+        el.classList.add("am-removed-top-ui");
+      }
+    }
+  }
+
+  cleanTopElements();
+  window.addEventListener("resize", cleanTopElements);
+  setTimeout(cleanTopElements, 150);
+  setTimeout(cleanTopElements, 600);
+})();
+
+// =========================================================
+// STEP 14: CRASH-FREE 3-DOT MENU CLAMP & QUEUE MUTUAL EXCLUSION
+// Zero MutationObserver (fixes infinite loop freeze) + clean toggle between 3-dot & Queue
+// =========================================================
+(function initThreeDotAndQueueExclusion() {
+  if (!document.getElementById("amThreeDotMenuFixStyles")) {
+    const style = document.createElement("style");
+    style.id = "amThreeDotMenuFixStyles";
+    style.textContent = `
+      .am-clamped-options-menu {
+        max-height: calc(100vh - 32px) !important;
+        overflow-y: auto !important;
+        overscroll-behavior: contain !important;
+        -webkit-overflow-scrolling: touch !important;
+        z-index: 100000 !important;
+      }
+      .am-force-hidden {
+        display: none !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  let cachedMenu = null;
+
+  function getSearchInput() {
+    return document.querySelector(
+      "input[placeholder*='Search' i], input[type='search']",
+    );
+  }
+
+  function findQueueDrawer() {
+    const input = getSearchInput();
+    if (input) {
+      const explicit =
+        input.closest("#playlistDrawer") ||
+        input.closest("#playlistModal") ||
+        input.closest("#queueDrawer") ||
+        input.closest("[data-playlist-drawer]") ||
+        input.closest(".am-fixed-drawer");
+      if (explicit) return explicit;
+    }
+
+    return (
+      document.getElementById("playlistDrawer") ||
+      document.getElementById("playlistModal") ||
+      document.getElementById("queueDrawer") ||
+      document.querySelector(".am-fixed-drawer")
+    );
+  }
+
+  function findQueueToggleButton(target) {
+    if (!target) return null;
+    const direct = target.closest(
+      "#playlistBtn, #queueBtn, [aria-label*='Playlist' i], [aria-label*='Queue' i], [title*='Playlist' i], [title*='Queue' i]",
+    );
+    if (direct) return direct;
+
+    const btn = target.closest("button");
+    if (btn) {
+      const r = btn.getBoundingClientRect();
+      if (
+        r.top > window.innerHeight * 0.65 &&
+        r.left > window.innerWidth * 0.6
+      ) {
+        return btn;
+      }
+    }
+    return null;
+  }
+
+  function findThreeDotButton(target) {
+    if (!target) return null;
+    const explicit = target.closest(
+      "#moreBtn, #optionsBtn, #menuBtn, [aria-label*='More' i], [aria-label*='Option' i], [title*='More' i], [title*='Option' i]",
+    );
+    if (explicit) return explicit;
+
+    const btn = target.closest("button");
+    if (!btn) return null;
+    const txt = btn.textContent.trim();
+    if (txt === "•••" || txt === "..." || txt === "⋮" || txt === "⋯")
+      return btn;
+
+    const circles = btn.querySelectorAll("svg circle");
+    if (circles.length === 3) return btn;
+
+    const r = btn.getBoundingClientRect();
+    if (
+      r.left > window.innerWidth * 0.72 &&
+      r.top > window.innerHeight * 0.45 &&
+      r.top < window.innerHeight * 0.7
+    ) {
+      return btn;
+    }
+
+    return null;
+  }
+
+  function findThreeDotMenu() {
+    if (cachedMenu && document.body.contains(cachedMenu)) {
+      return cachedMenu;
+    }
+
+    const queueDrawer = findQueueDrawer();
+    const explicit =
+      document.getElementById("moreMenu") ||
+      document.getElementById("optionsMenu") ||
+      document.getElementById("dropdownMenu");
+    if (explicit) {
+      cachedMenu = explicit;
+      return explicit;
+    }
+
+    const allEls = Array.from(document.querySelectorAll("div, ul, nav"));
+    const found =
+      allEls.find((el) => {
+        if (
+          queueDrawer &&
+          (el === queueDrawer ||
+            queueDrawer.contains(el) ||
+            el.contains(queueDrawer))
+        ) {
+          return false;
+        }
+        const txt = el.textContent || "";
+        if (
+          !txt.includes("Load Local MP3s") &&
+          !txt.includes("Copy Track Info")
+        ) {
+          return false;
+        }
+        const r = el.getBoundingClientRect();
+        return (
+          r.width >= 160 &&
+          r.width <= 360 &&
+          r.height >= 150 &&
+          r.height < window.innerHeight * 0.9
+        );
+      }) || null;
+
+    if (found) cachedMenu = found;
+    return found;
+  }
+
+  function clampThreeDotMenuOnce() {
+    const menu = findThreeDotMenu();
+    if (!menu) return;
+
+    const st = getComputedStyle(menu);
+    if (st.display === "none" || st.visibility === "hidden") return;
+
+    menu.classList.add("am-clamped-options-menu");
+    menu.style.marginTop = "";
+
+    const rect = menu.getBoundingClientRect();
+    const minTop = 16;
+
+    if (rect.top < minTop) {
+      const pushDown = Math.ceil(minTop - rect.top);
+      const currentTop = parseFloat(st.top);
+      if (!Number.isNaN(currentTop) && st.position !== "static") {
+        menu.style.top = `${currentTop + pushDown}px`;
+        menu.style.bottom = "auto";
+      } else {
+        menu.style.marginTop = `${pushDown}px`;
+      }
+    }
+  }
+
+  function hideQueueDrawerVisually() {
+    const drawer = findQueueDrawer();
+    if (drawer) {
+      drawer.classList.add("am-force-hidden");
+    }
+  }
+
+  function hideThreeDotMenuVisually() {
+    const menu = findThreeDotMenu();
+    if (menu) {
+      menu.classList.add("am-force-hidden");
+      menu.classList.add("hidden");
+    }
+  }
+
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      // 1. User tapped the bottom-right Queue button
+      const queueBtn = findQueueToggleButton(e.target);
+      if (queueBtn) {
+        hideThreeDotMenuVisually();
+        const drawer = findQueueDrawer();
+        if (drawer && drawer.classList.contains("am-force-hidden")) {
+          drawer.classList.remove("am-force-hidden");
+          drawer.classList.remove("hidden");
+          if (drawer.style.display === "none") drawer.style.display = "";
+          e.stopImmediatePropagation();
+          e.preventDefault();
+        }
+        return;
+      }
+
+      // 2. User tapped the 3-dot button
+      const threeDotBtn = findThreeDotButton(e.target);
+      if (threeDotBtn) {
+        hideQueueDrawerVisually();
+        const menu = findThreeDotMenu();
+        if (menu) {
+          menu.classList.remove("am-force-hidden");
+        }
+        requestAnimationFrame(clampThreeDotMenuOnce);
+        return;
+      }
+
+      // 3. User tapped the Queue drawer's own '✕' close button
+      const drawer = findQueueDrawer();
+      if (drawer && drawer.contains(e.target)) {
+        const closeBtn = e.target.closest("button");
+        const txt = closeBtn?.textContent?.trim();
+        if (txt === "✕" || txt === "×") {
+          drawer.classList.remove("am-force-hidden");
+        }
+      }
+    },
+    true,
+  );
 })();
