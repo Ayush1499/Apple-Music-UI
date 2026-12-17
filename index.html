@@ -34,7 +34,11 @@
         overscroll-behavior-y: none;
         -webkit-text-size-adjust: 100%;
       }
-
+@media (max-width: 768px) {
+  body {
+    padding-top: max(18px, env(safe-area-inset-top)) !important;
+  }
+}
       /* Double-tap zoom prevent karne ke liye */
       button,
       a,
