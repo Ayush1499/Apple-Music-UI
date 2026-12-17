@@ -394,8 +394,8 @@ function savePlayerState() {
 function setPlayPauseUI(playing) {
   isPlaying = playing;
   playPauseIcon.className = playing
-    ? "ri-pause-fill text-[42px]"
-    : "ri-play-fill text-[42px] ml-0.5";
+    ? "ri-pause-fill text-[56px]"
+    : "ri-play-fill text-[56px] ml-0.5";
 
   // Sync Floating Mini-Player Pill icon & track info
   const miniIcon = document.getElementById("miniPillPlayIcon");
@@ -440,7 +440,7 @@ function syncVolumeUI(normalizedVol) {
   volumeSlider.value = pct;
   volumeFill.style.width = `${pct}%`;
   volumeIcon.className =
-    pct === 0 ? "ri-volume-mute-fill text-sm" : "ri-volume-down-fill text-sm";
+    pct === 0 ? "ri-volume-mute-fill text-sm" : "ri-volume-down-fill text-xl";
 }
 
 function updateAmbientWaveFromImage(imgEl, fallbacks) {
@@ -620,12 +620,12 @@ function updateFavoriteUI() {
   const isFav = favoriteTitles.has(currentTitle);
 
   favoriteIcon.className = isFav
-    ? "ri-heart-fill text-[15px] text-rose-400"
-    : "ri-heart-line text-[15px]";
-  favoriteBtn.classList.toggle("bg-rose-500/20", isFav);
-  favoriteBtn.classList.toggle("ring-1", isFav);
-  favoriteBtn.classList.toggle("ring-rose-400/40", isFav);
-  favoriteBtn.title = isFav ? "Remove from Favorites" : "Add to Favorites";
+    ? "ri-star-fill text-[22px] text-white"
+    : "ri-star-line text-[22px] text-white/85";
+  favoriteBtn.classList.toggle("bg-white/[0.22]", isFav);
+  favoriteBtn.classList.toggle("bg-white/[0.12]", !isFav);
+  favoriteBtn.classList.remove("bg-rose-500/20", "ring-1", "ring-rose-400/40");
+  favoriteBtn.title = isFav ? "Undo Favorite" : "Favorite";
 }
 
 function updateRepeatUI() {
@@ -779,8 +779,8 @@ function renderLyricsLines(lyricsArray, isSynced = true) {
   lyricsContainer.innerHTML = lyricsArray
     .map((l) =>
       isSynced
-        ? `<p data-time="${l.time}" onclick="seekToLyric(${l.time})" class="lyric-line text-2xl sm:text-[26px] font-bold leading-snug text-white/40 hover:text-white cursor-pointer transition-colors duration-300">${l.text}</p>`
-        : `<p class="text-xl sm:text-[22px] font-semibold leading-relaxed text-white/75">${l.text}</p>`,
+        ? `<p data-time="${l.time}" onclick="seekToLyric(${l.time})" class="lyric-line text-[30px] sm:text-[34px] font-bold leading-snug text-white/40 hover:text-white cursor-pointer transition-colors duration-300">${l.text}</p>`
+        : `<p class="text-[28px] sm:text-[30px] font-semibold leading-relaxed text-white/75">${l.text}</p>`,
     )
     .join("");
 }
@@ -1709,9 +1709,11 @@ initExtraContextMenuControls();
 function toggleLyricsPanel(forceState) {
   isLyricsOpen = typeof forceState === "boolean" ? forceState : !isLyricsOpen;
   lyricsPanel.classList.toggle("hidden", !isLyricsOpen);
-  lyricsToggleBtn.classList.toggle("bg-white/15", isLyricsOpen);
-  lyricsToggleBtn.classList.toggle("text-white", isLyricsOpen);
+  lyricToggleBtn.classList.toggle("bg-white/20", isLyricsOpen);
+  lyricToggleBtn.classList.toggle("text-white", isLyricsOpen);
+  lyricToggleBtn.classList.toggle("text-white/60", !isLyricsOpen);
 }
+
 
 lyricsToggleBtn.addEventListener("click", () => toggleLyricsPanel());
 closeLyricsMobileBtn?.addEventListener("click", () => toggleLyricsPanel(false));
@@ -1970,11 +1972,11 @@ const initialIndex =
 
 loadSong(initialIndex, false);
 
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
-  });
-}
+// if ("serviceWorker" in navigator) {
+//   window.addEventListener("load", () => {
+//     navigator.serviceWorker.register("./sw.js").catch(() => {});
+//   });
+// }
 // =========================================================
 // STEP 4.3: CURATED MOOD & TRENDING QUICK-CHIPS
 // =========================================================
@@ -4332,7 +4334,7 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), {
         /* Static 370px height (no vh/dvh) + bottom:auto prevents bottom clipping when iOS keyboard opens */
         .am-fixed-drawer {
           position: fixed !important;
-          top: calc(var(--am-vv-top, 0px) + 12px) !important;
+          top: calc(var(--am-vv-top, 0px) + max(16px, env(safe-area-inset-top))) !important;
           left: 10px !important;
           right: 10px !important;
           bottom: auto !important;
@@ -4835,7 +4837,7 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), {
 
       /* Paused: shrink smoothly without changing box-shadow or brightness */
       .am-art-scalable.am-is-paused {
-        transform: scale(0.84) !important;
+        transform: scale(0.74) !important;
       }
 
       /* Playing: full size */
