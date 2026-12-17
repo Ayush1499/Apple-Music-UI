@@ -3915,11 +3915,30 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), {
     style.id = "amMobileLyricsMorphStyles";
     style.textContent = `
       @media (max-width: 768px) {
+/* Full-screen lyrics panel up to the very top of the phone */
+#lyricsPanel {
+  position: fixed !important;
+  inset: 0 !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  margin: 0 !important;
+  padding-top: 0 !important;
+  border-radius: 0 !important;
+  z-index: 9999 !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+}
+
 #amStickyLyricsTop {
   position: sticky;
   top: 0;
   z-index: 40;
-  padding-top: 12px;
+  padding-top: max(14px, env(safe-area-inset-top)) !important;
   background: linear-gradient(
     180deg,
     rgba(20, 20, 22, 1) 0%,
@@ -3931,6 +3950,7 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), {
   padding-bottom: 14px;
   margin-bottom: 6px;
 }
+
 
 
         #amMobileLyricsHeader {
