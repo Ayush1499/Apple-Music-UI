@@ -1015,9 +1015,15 @@ function updateTimeline(currentSec, totalSec) {
   }
 }
 
+
+window.__amBlockSeekUntil = 0;
+
 window.seekToLyric = function (timeSec) {
+  if (Date.now() < window.__amBlockSeekUntil) return;
   seekToSecond(timeSec);
 };
+
+
 
 // =========================================================
 // TRANSPORT, SHUFFLE, REPEAT & AUTO-NEXT
@@ -3915,21 +3921,23 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), {
     style.id = "amMobileLyricsMorphStyles";
     style.textContent = `
       @media (max-width: 768px) {
-        #amStickyLyricsTop {
-          position: sticky;
-          top: 0;
-          z-index: 40;
-          background: linear-gradient(
-            180deg,
-            rgba(18, 18, 20, 0.96) 0%,
-            rgba(18, 18, 20, 0.88) 78%,
-            rgba(18, 18, 20, 0) 100%
-          );
-          backdrop-filter: blur(18px);
-          -webkit-backdrop-filter: blur(18px);
-          padding-bottom: 14px;
-          margin-bottom: 6px;
-        }
+#amStickyLyricsTop {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  padding-top: 12px;
+  background: linear-gradient(
+    180deg,
+    rgba(20, 20, 22, 1) 0%,
+    rgba(20, 20, 22, 0.96) 80%,
+    rgba(20, 20, 22, 0) 100%
+  );
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  padding-bottom: 14px;
+  margin-bottom: 6px;
+}
+
 
         #amMobileLyricsHeader {
           display: flex;
@@ -5270,6 +5278,358 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), {
           drawer.classList.remove("am-force-hidden");
         }
       }
+    },
+    true,
+  );
+})();
+// =========================================================
+// STEP 15: BUTTER-SMOOTH APPLE MUSIC iOS LYRICS MORPH (ZERO JERK / ZERO SNAP)
+// - Removes translateY from #lyricsPanel so #amMiniLyricsCover never shifts during morph
+// - Uses double-rAF + GPU transform for silky spring motion
+// - Supports fast re-taps & tapping thumbnail/header to close
+// =========================================================
+(function initMobileLyricsMorph() {
+  const isMobile = () => window.innerWidth <= 768;
+
+  if (!document.getElementById("amLyricsMorphStyles")) {
+    const style = document.createElement("style");
+    style.id = "amLyricsMorphStyles";
+    style.textContent = `
+      @media (max-width: 768px) {
+        .am-morph-art-clone {
+          position: fixed !important;
+          z-index: 100001 !important;
+          pointer-events: none !important;
+          will-change: transform, opacity !important;
+          box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36) !important;
+          object-fit: cover !important;
+          transform-origin: 0 0 !important;
+          backface-visibility: hidden !important;
+          -webkit-backface-visibility: hidden !important;
+        }
+
+        .am-lyrics-closing {
+  opacity: 0 !important;
+  transition: opacity 0.22s ease-out !important;
+  pointer-events: auto !important;
+}
+
+
+        .am-art-hidden-for-morph {
+          opacity: 0 !important;
+        }
+
+        /* Pure opacity fade ONLY (no translateY) so mini-cover coordinates never shift */
+        .am-lyrics-reveal {
+          animation: amLyricsFadeOnly 0.28s cubic-bezier(0.25, 0.46, 0.45, 0.94) both !important;
+        }
+
+        @keyframes amLyricsFadeOnly {
+          from { opacity: 0; }
+          to   { opacity: 1; }
+        }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  let activeClone = null;
+  let activeTimer = null;
+  let activeToken = 0;
+  let lastArtRect = null;
+
+  function getAlbumArtEl() {
+    return (
+      document.getElementById("albumCover") ||
+      document.getElementById("coverImg") ||
+      document.getElementById("albumArt") ||
+      Array.from(document.querySelectorAll("img")).find((img) => {
+        if (img.id === "amMiniLyricsCover") return false;
+        const r = img.getBoundingClientRect();
+        return (
+          r.width >= 160 && r.height >= 160 && r.top < window.innerHeight * 0.65
+        );
+      })
+    );
+  }
+
+  function cancelActiveMorph() {
+    activeToken++;
+    if (activeTimer) {
+      clearTimeout(activeTimer);
+      activeTimer = null;
+    }
+    if (activeClone) {
+      activeClone.remove();
+      activeClone = null;
+    }
+    const artEl = getAlbumArtEl();
+    if (artEl) artEl.classList.remove("am-art-hidden-for-morph");
+    const miniCover = document.getElementById("amMiniLyricsCover");
+    if (miniCover) miniCover.style.visibility = "";
+        const panel = document.getElementById("lyricsPanel");
+    if (panel) {
+      panel.classList.remove("hidden", "am-lyrics-closing");
+      panel.style.display = "";
+      panel.classList.remove("am-lyrics-reveal");
+      void panel.offsetWidth;
+      panel.classList.add("am-lyrics-reveal");
+    }
+
+  }
+
+  function waitForRect(finder, token, maxFrames = 14) {
+    return new Promise((resolve) => {
+      let count = 0;
+      function check() {
+        if (token !== activeToken) {
+          resolve(null);
+          return;
+        }
+        const el = finder();
+        if (el) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 10 && r.height > 10) {
+            resolve({ el, rect: r });
+            return;
+          }
+        }
+        count++;
+        if (count >= maxFrames) {
+          resolve(null);
+          return;
+        }
+        requestAnimationFrame(check);
+      }
+      requestAnimationFrame(check);
+    });
+  }
+
+  function runFlipMorph(
+    src,
+    fromRect,
+    toRect,
+    fromRadius,
+    toRadius,
+    token,
+    onDone,
+  ) {
+    const clone = document.createElement("img");
+    clone.src = src;
+    clone.className = "am-morph-art-clone";
+    clone.style.left = `${fromRect.left}px`;
+    clone.style.top = `${fromRect.top}px`;
+    clone.style.width = `${fromRect.width}px`;
+    clone.style.height = `${fromRect.height}px`;
+    clone.style.borderRadius = `${fromRadius}px`;
+    clone.style.transform = "translate3d(0, 0, 0) scale(1, 1)";
+    clone.style.transition = "none";
+
+    document.body.appendChild(clone);
+    activeClone = clone;
+
+    const dx = toRect.left - fromRect.left;
+    const dy = toRect.top - fromRect.top;
+    const sx = toRect.width / Math.max(fromRect.width, 1);
+    const sy = toRect.height / Math.max(fromRect.height, 1);
+
+    // Double rAF guarantees the browser paints frame 0 before starting the spring curve
+    requestAnimationFrame(() => {
+      if (token !== activeToken) return;
+      requestAnimationFrame(() => {
+        if (token !== activeToken) return;
+        clone.style.transition =
+          "transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.42s cubic-bezier(0.22, 1, 0.36, 1)";
+        clone.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
+        clone.style.borderRadius = `${Math.round(toRadius / Math.max(sx, 0.1))}px`;
+      });
+    });
+
+    activeTimer = setTimeout(() => {
+      if (token !== activeToken) return;
+      if (onDone) onDone();
+      // Remove clone 1 frame after native thumbnail/art becomes visible to avoid 1-frame flicker
+      requestAnimationFrame(() => {
+        if (clone.parentNode) clone.remove();
+        if (activeClone === clone) activeClone = null;
+        activeTimer = null;
+      });
+    }, 430);
+  }
+
+  async function openMorph() {
+    cancelActiveMorph();
+    const token = activeToken;
+
+    const artEl = getAlbumArtEl();
+    if (!artEl) return;
+
+    const fromRect = artEl.getBoundingClientRect();
+    if (fromRect.width < 120) return;
+
+    lastArtRect = fromRect;
+    const src = artEl.currentSrc || artEl.src;
+
+    const panel = document.getElementById("lyricsPanel");
+    if (panel) {
+      panel.classList.remove("am-lyrics-reveal");
+      void panel.offsetWidth;
+      panel.classList.add("am-lyrics-reveal");
+    }
+
+    const found = await waitForRect(
+      () => document.getElementById("amMiniLyricsCover"),
+      token,
+    );
+    if (!found || token !== activeToken) {
+      cancelActiveMorph();
+      return;
+    }
+
+    const { el: miniCover, rect: toRect } = found;
+    artEl.classList.add("am-art-hidden-for-morph");
+    miniCover.style.visibility = "hidden";
+
+    runFlipMorph(src, fromRect, toRect, 18, 10, token, () => {
+      miniCover.style.visibility = "";
+      artEl.classList.remove("am-art-hidden-for-morph");
+    });
+  }
+
+  async function closeMorph() {
+    cancelActiveMorph();
+    window.__amBlockSeekUntil = Date.now() + 700;
+
+    const token = activeToken;
+
+    const miniCover = document.getElementById("amMiniLyricsCover");
+    if (!miniCover) return;
+
+    const fromRect = miniCover.getBoundingClientRect();
+    if (fromRect.width < 10) return;
+
+    const src = miniCover.currentSrc || miniCover.src;
+
+    // 1. Static thumbnail hide karo taaki clone ke peeche na dikhe
+    miniCover.style.visibility = "hidden";
+
+    // 2. Lyrics panel ko smoothly fade-out karo
+    const panel = document.getElementById("lyricsPanel");
+    if (panel) {
+      panel.classList.remove("am-lyrics-reveal");
+      panel.classList.add("am-lyrics-closing");
+    }
+
+    const found = await waitForRect(getAlbumArtEl, token);
+    if (token !== activeToken) return;
+
+    const toRect = found ? found.rect : lastArtRect;
+    if (!toRect) {
+      cancelActiveMorph();
+      return;
+    }
+
+    const targetArt = found ? found.el : getAlbumArtEl();
+    if (targetArt) targetArt.classList.add("am-art-hidden-for-morph");
+
+    runFlipMorph(src, fromRect, toRect, 10, 18, token, () => {
+      if (panel) {
+        panel.classList.add("hidden");
+        panel.classList.remove("am-lyrics-closing");
+      }
+      if (typeof toggleLyricsPanel === "function") {
+        toggleLyricsPanel(false);
+      }
+      document.body.classList.remove("am-lyrics-open");
+      miniCover.style.visibility = "";
+      if (targetArt) targetArt.classList.remove("am-art-hidden-for-morph");
+    });
+
+  }
+
+
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (!isMobile()) return;
+
+      // 1. Close via X button OR tapping the mini thumbnail/header
+      if (
+        e.target.closest(
+          "#closeLyricsMobileBtn, #amMiniLyricsCover, #amMobileLyricsHeader",
+        )
+      ) {
+        window.__amBlockSeekUntil = Date.now() + 700;
+        e.preventDefault();
+        e.stopPropagation();
+        closeMorph();
+        return;
+      }
+
+      // 2. Toggle via bottom-left lyrics button
+      if (e.target.closest("#lyricsToggleBtn")) {
+        window.__amBlockSeekUntil = Date.now() + 700;
+        const panel = document.getElementById("lyricsPanel");
+        const isOpen =
+          panel &&
+          !panel.classList.contains("hidden") &&
+          getComputedStyle(panel).display !== "none" &&
+          panel.getBoundingClientRect().height > 50;
+
+        if (!isOpen) {
+          openMorph();
+        } else {
+          closeMorph();
+        }
+      }
+    },
+    true,
+  );
+
+})();
+
+// =========================================================
+// STEP 16: REMOVE "COPY TRACK INFO", "SPEED", & "MINIPLAYER" FROM 3-DOT MENU
+// =========================================================
+(function cleanupThreeDotMenu() {
+  const REMOVE_KEYWORDS = [
+    "copy track info",
+    "speed",
+    "miniplayer",
+    "mini player",
+    "mini-player",
+  ];
+
+  function hideMenuItems() {
+    const candidates = document.querySelectorAll(
+      "button, a, li, [role='menuitem'], [role='option'], " +
+        "[id*='more' i] div, [id*='menu' i] div, [id*='options' i] div, " +
+        "[class*='menu' i] div, [class*='dropdown' i] div, [class*='popover' i] div",
+    );
+
+    candidates.forEach((el) => {
+      // Only check leaf-like clickable rows (short text, not entire container)
+      const text = (el.textContent || "").trim().toLowerCase();
+      if (!text || text.length > 45) return;
+
+      if (REMOVE_KEYWORDS.some((kw) => text.includes(kw))) {
+        const row = el.closest("li, [role='menuitem'], button") || el;
+        row.remove();
+      }
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", hideMenuItems);
+  } else {
+    hideMenuItems();
+  }
+
+  document.addEventListener(
+    "pointerdown",
+    () => {
+      requestAnimationFrame(hideMenuItems);
+      setTimeout(hideMenuItems, 60);
     },
     true,
   );
