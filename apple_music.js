@@ -1006,12 +1006,6 @@ function updateTimeline(currentSec, totalSec) {
       el.classList.toggle("text-white", idx === activeIndex);
       el.classList.toggle("text-white/40", idx !== activeIndex);
     });
-    if (isLyricsOpen && lines[activeIndex]) {
-      lines[activeIndex].scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
-    }
   }
 }
 
@@ -4240,6 +4234,15 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), {
         clearTimeout(scrollClearTimer);
         scrollClearTimer = setTimeout(() => {
           lyricsBox.classList.remove("am-lyrics-scrolling");
+
+          // Scroll khatam hone ke 1.4s baad wapas active line par snap back
+          const activeLine = lyricsBox.querySelector(".am-lyric-line.is-active");
+          if (activeLine) {
+            activeLine.scrollIntoView({
+              behavior: "smooth",
+              block: "center",
+            });
+          }
         }, 1400);
       },
       { passive: true },
@@ -5634,3 +5637,102 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), {
     true,
   );
 })();
+
+// =========================================================
+// FINAL GUARD: BLOCK ACCIDENTAL SEEK ON OPEN / CLOSE
+// =========================================================
+window.__amBlockSeekUntil = window.__amBlockSeekUntil || 0;
+
+if (typeof window.seekToLyric === "function") {
+  const _origSeekToLyric = window.seekToLyric;
+  window.seekToLyric = function (timeSec) {
+    if (Date.now() < window.__amBlockSeekUntil) return;
+    return _origSeekToLyric(timeSec);
+  };
+}
+
+document.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (
+      e.target.closest(
+        "#lyricsToggleBtn, #closeLyricsMobileBtn, #amMiniLyricsCover, #amMobileLyricsHeader",
+      )
+    ) {
+      window.__amBlockSeekUntil = Date.now() + 800;
+    }
+  },
+  true,
+);
+// =========================================================
+// FIX: KEEP ACTIVE LYRIC LINE AT A FIXED HEIGHT ON MOBILE
+// =========================================================
+(function lockActiveLyricAtFixedHeight() {
+  const FIXED_OFFSET_PX = 250; // Sticky header ke neeche kitne px par active line rakhni hai
+  let userScrolling = false;
+  let scrollResumeTimer = null;
+  let lastScrolledLine = null;
+
+  function getScrollContainer() {
+    const panel = document.getElementById("lyricsPanel");
+    if (!panel) return null;
+    if (panel.scrollHeight > panel.clientHeight) return panel;
+    const inner = panel.querySelector("#lyricsContainer, [class*='overflow-y']");
+    return inner && inner.scrollHeight > inner.clientHeight ? inner : panel;
+  }
+
+  function scrollToFixedSpot(activeLine, instant = false) {
+    const scroller = getScrollContainer();
+    if (!scroller || !activeLine) return;
+
+    const scrollerRect = scroller.getBoundingClientRect();
+    const lineRect = activeLine.getBoundingClientRect();
+    const targetTop =
+      scroller.scrollTop + (lineRect.top - scrollerRect.top) - FIXED_OFFSET_PX;
+
+    scroller.scrollTo({
+      top: Math.max(0, targetTop),
+      behavior: instant ? "auto" : "smooth",
+    });
+  }
+
+  // User jab khud scroll kare toh 1.5s ke liye pause karo, phir wapas fixed height par lao
+  ["touchmove", "wheel"].forEach((evt) => {
+    document.addEventListener(
+      evt,
+      (e) => {
+        if (!e.target?.closest?.("#lyricsPanel")) return;
+        userScrolling = true;
+        clearTimeout(scrollResumeTimer);
+        scrollResumeTimer = setTimeout(() => {
+          userScrolling = false;
+          const activeLine =
+            document.querySelector(".am-lyric-line.is-active") ||
+            document.querySelector(".lyric-line.text-white");
+          if (activeLine) scrollToFixedSpot(activeLine);
+        }, 1500);
+      },
+      { passive: true, capture: true },
+    );
+  });
+
+  // Har 200ms check karo: agar active line change hui toh use exact fixed spot par le jao
+  setInterval(() => {
+    if (userScrolling) return;
+    const panel = document.getElementById("lyricsPanel");
+    if (!panel || panel.classList.contains("hidden")) {
+      lastScrolledLine = null;
+      return;
+    }
+
+    const activeLine =
+      document.querySelector(".am-lyric-line.is-active") ||
+      document.querySelector(".lyric-line.text-white");
+
+    if (activeLine && activeLine !== lastScrolledLine) {
+      lastScrolledLine = activeLine;
+      scrollToFixedSpot(activeLine);
+    }
+  }, 200);
+})();
+
