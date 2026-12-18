@@ -472,8 +472,24 @@ let visualizerRafId = null;
 let smoothBass = 0;
 
 let bassFilter = null;
+let mudCutFilter = null;
 let midFilter = null;
 let trebleFilter = null;
+let soundCheckCompressor = null;
+let limiterNode = null;
+let warmthNode = null;
+
+// Subtle analog warmth curve (zero distortion)
+function makeWarmthCurve(amount = 3) {
+  const n = 44100;
+  const curve = new Float32Array(n);
+  const k = amount;
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / n - 1;
+    curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x));
+  }
+  return curve;
+}
 
 function initWebAudioAnalyser() {
   if (isWebAudioConnected) return;
@@ -484,30 +500,72 @@ function initWebAudioAnalyser() {
     audioCtx = new AudioContextClass();
     const source = audioCtx.createMediaElementSource(audio);
 
-    // 3-Band Equalizer Filters
+    // 0. Headroom Gain (taaki EQ boost ke baad awaz phate nahi)
+    const preGain = audioCtx.createGain();
+    preGain.gain.value = 0.62;
+
+    // 1. Tight Sub-Bass (Apple Sound Enhancer feel)
     bassFilter = audioCtx.createBiquadFilter();
     bassFilter.type = "lowshelf";
-    bassFilter.frequency.value = 100;
+    bassFilter.frequency.value = 90;
 
+    // 2. Mud Cut (MP3 boxiness hatane ke liye)
+    mudCutFilter = audioCtx.createBiquadFilter();
+    mudCutFilter.type = "peaking";
+    mudCutFilter.frequency.value = 250;
+    mudCutFilter.Q.value = 1.1;
+    mudCutFilter.gain.value = -2.5;
+
+    // 3. Vocal Clarity & Presence
     midFilter = audioCtx.createBiquadFilter();
     midFilter.type = "peaking";
-    midFilter.frequency.value = 1800;
+    midFilter.frequency.value = 2800;
     midFilter.Q.value = 1.0;
 
+    // 4. Crisp Air / Treble Sparkle
     trebleFilter = audioCtx.createBiquadFilter();
     trebleFilter.type = "highshelf";
-    trebleFilter.frequency.value = 6500;
+    trebleFilter.frequency.value = 8500;
+
+    // 5. Subtle Analog Warmth (thin MP3 sound ko rich banata hai)
+    warmthNode = audioCtx.createWaveShaper();
+    warmthNode.curve = makeWarmthCurve(2.2);
+    warmthNode.oversample = "2x";
+
+    // 6. Sound Check Compressor (Balanced loudness)
+    soundCheckCompressor = audioCtx.createDynamicsCompressor();
+    soundCheckCompressor.threshold.value = -16;
+    soundCheckCompressor.knee.value = 20;
+    soundCheckCompressor.ratio.value = 2.5;
+    soundCheckCompressor.attack.value = 0.004;
+    soundCheckCompressor.release.value = 0.14;
+
+    // 7. Brickwall Limiter (Full volume par clipping rokne ke liye)
+    limiterNode = audioCtx.createDynamicsCompressor();
+    limiterNode.threshold.value = -3.5;
+    limiterNode.knee.value = 2;
+    limiterNode.ratio.value = 18;
+    limiterNode.attack.value = 0.001;
+    limiterNode.release.value = 0.08;
+
+
 
     analyserNode = audioCtx.createAnalyser();
     analyserNode.fftSize = 128;
     analyserNode.smoothingTimeConstant = 0.82;
 
-    // Chain: source -> bass -> mid -> treble -> analyser -> destination
-    source.connect(bassFilter);
-    bassFilter.connect(midFilter);
-    midFilter.connect(trebleFilter);
-    trebleFilter.connect(analyserNode);
-    analyserNode.connect(audioCtx.destination);
+    // Main Mastering Chain:
+  source.connect(preGain);
+preGain.connect(bassFilter);
+bassFilter.connect(mudCutFilter);
+mudCutFilter.connect(midFilter);
+midFilter.connect(trebleFilter);
+trebleFilter.connect(soundCheckCompressor);
+soundCheckCompressor.connect(limiterNode);
+limiterNode.connect(analyserNode);
+analyserNode.connect(audioCtx.destination);
+
+
 
     freqDataArray = new Uint8Array(analyserNode.frequencyBinCount);
     isWebAudioConnected = true;
@@ -516,6 +574,8 @@ function initWebAudioAnalyser() {
     // Fallback if browser restricts Web Audio
   }
 }
+
+
 
 function resetVisualizerTransforms() {
   smoothBass = 0;
@@ -1635,11 +1695,17 @@ function cycleSleepTimer() {
 }
 
 const EQ_PRESETS = [
+  { name: "T310 Apple Tune", bass: 3.0, mid: -1.8, treble: -1.5 },
+  { name: "T310 Bass Punch", bass: 5.0, mid: -1.2, treble: 0.0 },
+  { name: "T310 Vocal Clear", bass: -1.5, mid: 2.5, treble: 0.5 },
   { name: "Flat", bass: 0, mid: 0, treble: 0 },
-  { name: "Bass Boost", bass: 8, mid: -1, treble: 1 },
-  { name: "Vocal Clear", bass: -2, mid: 5, treble: 2 },
-  { name: "Treble Boost", bass: 0, mid: 1, treble: 6 },
 ];
+
+
+
+
+
+
 let currentEqIdx = 0;
 let eqMenuBtn = null;
 
@@ -1677,7 +1743,7 @@ function initExtraContextMenuControls() {
   eqMenuBtn.type = "button";
   eqMenuBtn.className =
     "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:text-white hover:bg-white/10 transition text-left";
-  eqMenuBtn.innerHTML = `<i class="ri-equalizer-line text-sm text-emerald-400"></i><span>EQ: Flat</span>`;
+ eqMenuBtn.innerHTML = `<i class="ri-equalizer-line text-sm text-emerald-400"></i><span>EQ: ${EQ_PRESETS[currentEqIdx].name}</span>`;
   eqMenuBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     currentEqIdx = (currentEqIdx + 1) % EQ_PRESETS.length;
@@ -1709,9 +1775,9 @@ initExtraContextMenuControls();
 function toggleLyricsPanel(forceState) {
   isLyricsOpen = typeof forceState === "boolean" ? forceState : !isLyricsOpen;
   lyricsPanel.classList.toggle("hidden", !isLyricsOpen);
-  lyricToggleBtn.classList.toggle("bg-white/20", isLyricsOpen);
-  lyricToggleBtn.classList.toggle("text-white", isLyricsOpen);
-  lyricToggleBtn.classList.toggle("text-white/60", !isLyricsOpen);
+  lyricsToggleBtn.classList.toggle("bg-white/20", isLyricsOpen);
+  lyricsToggleBtn.classList.toggle("text-white", isLyricsOpen);
+  lyricsToggleBtn.classList.toggle("text-white/60", !isLyricsOpen);
 }
 
 
@@ -1766,6 +1832,8 @@ function renderQueue(filterText = "") {
             <img
               src="${song.cover}"
               alt="${song.title}"
+                loading="eager"
+  decoding="sync"
               class="w-10 h-10 rounded-lg object-cover shrink-0"
             />
             <div class="min-w-0 flex-1">
@@ -1837,9 +1905,12 @@ queueToggleBtn.addEventListener("click", (e) => {
 
 closeQueueBtn.addEventListener("click", () => toggleQueueDrawer(false));
 queueDrawer.addEventListener("click", (e) => e.stopPropagation());
-document.addEventListener("click", () => {
-  if (isQueueOpen) toggleQueueDrawer(false);
+document.addEventListener("click", (e) => {
+  if (!isQueueOpen) return;
+  if (queueDrawer.contains(e.target) || queueToggleBtn.contains(e.target)) return;
+  toggleQueueDrawer(false);
 });
+
 
 function setQueueFilter(mode) {
   queueFilterMode = mode;
@@ -2892,233 +2963,7 @@ initSwipeAndHaptics();
 // =========================================================
 // STEP 8: SPATIAL 8D STEREO PANNER + 3 VISUALIZER MODES ('V')
 // =========================================================
-(function initPhase8SpatialAndVisualizers() {
-  let stereoPanner = null;
-  let is8DEnabled = false;
-  let panPhase = 0;
 
-  // Visualizer Modes: 0 = Spectrum Bars, 1 = Radial Ring, 2 = Ambient Only
-  const VIZ_MODES = ["Spectrum Bars", "Radial Ring", "Ambient Only"];
-  let currentVizMode = 0;
-  let radialCanvas = null;
-  let radialCtx = null;
-
-  // 1. Safely attach StereoPannerNode into existing Web Audio chain
-  function ensureStereoPanner() {
-    if (stereoPanner) return stereoPanner;
-    if (typeof audioCtx === "undefined" || !audioCtx) return null;
-
-    try {
-      stereoPanner = audioCtx.createStereoPanner();
-      stereoPanner.pan.value = 0;
-
-      // Hook between analyserNode (or last EQ node) and destination
-      if (typeof analyserNode !== "undefined" && analyserNode) {
-        try {
-          analyserNode.disconnect();
-          analyserNode.connect(stereoPanner);
-          stereoPanner.connect(audioCtx.destination);
-        } catch {
-          // If already routed differently, keep safe fallback
-        }
-      }
-      return stereoPanner;
-    } catch {
-      return null;
-    }
-  }
-
-  // 2. Build Radial Ring Canvas directly over Album Cover border
-  function initRadialRingCanvas() {
-    if (radialCanvas || typeof albumCover === "undefined" || !albumCover)
-      return;
-    const parent = albumCover.parentElement;
-    if (!parent) return;
-
-    if (getComputedStyle(parent).position === "static") {
-      parent.style.position = "relative";
-    }
-
-    radialCanvas = document.createElement("canvas");
-    radialCanvas.id = "radialVisualizerCanvas";
-    radialCanvas.width = 360;
-    radialCanvas.height = 360;
-    radialCanvas.className =
-      "pointer-events-none select-none hidden absolute inset-0 w-full h-full z-20";
-    parent.appendChild(radialCanvas);
-    radialCtx = radialCanvas.getContext("2d");
-  }
-
-  // 3. Switch Visualizer Mode
-  function setVisualizerMode(modeIdx) {
-    currentVizMode = modeIdx % VIZ_MODES.length;
-    const barContainer = document.getElementById("liveSpectrumBarContainer");
-    initRadialRingCanvas();
-
-    if (barContainer) {
-      barContainer.classList.toggle("hidden", currentVizMode !== 0);
-      barContainer.classList.toggle("flex", currentVizMode === 0);
-    }
-    if (radialCanvas) {
-      radialCanvas.classList.toggle("hidden", currentVizMode !== 1);
-    }
-
-    const modeBtn = document.getElementById("ctxVizModeBtn");
-    if (modeBtn) {
-      modeBtn.innerHTML = `<i class="ri-equalizer-2-line text-sm text-emerald-400"></i><span>Visualizer: ${VIZ_MODES[currentVizMode]}</span>`;
-    }
-    if (typeof showToast === "function") {
-      showToast(`Visualizer: ${VIZ_MODES[currentVizMode]}`);
-    }
-  }
-
-  // 4. Lightweight 60fps Loop for 8D Panning + Radial Ring Drawing
-  let lastFrameTime = 0;
-  function phase8Tick(ts) {
-    requestAnimationFrame(phase8Tick);
-    if (document.hidden || typeof isPlaying === "undefined" || !isPlaying)
-      return;
-
-    const dt = lastFrameTime ? (ts - lastFrameTime) / 1000 : 0.016;
-    lastFrameTime = ts;
-
-    // Smooth 8D Auto-Panning (sine wave ~8s full cycle)
-    if (is8DEnabled) {
-      const panner = ensureStereoPanner();
-      if (panner) {
-        panPhase += dt * 0.85;
-        panner.pan.value = Math.sin(panPhase) * 0.88;
-      }
-    }
-
-    // Draw Circular Radial Ring when Mode === 1
-    if (currentVizMode === 1 && radialCtx && radialCanvas) {
-      const w = radialCanvas.width;
-      const h = radialCanvas.height;
-      const cx = w / 2;
-      const cy = h / 2;
-      const baseRadius = 118;
-      const spokes = 48;
-
-      radialCtx.clearRect(0, 0, w, h);
-
-      const themeRgb =
-        getComputedStyle(document.documentElement)
-          .getPropertyValue("--theme-rgb")
-          .trim() || "244, 63, 94";
-
-      let hasFreq = false;
-      if (
-        typeof activeEngine !== "undefined" &&
-        activeEngine === "html5" &&
-        typeof analyserNode !== "undefined" &&
-        analyserNode &&
-        typeof freqDataArray !== "undefined" &&
-        freqDataArray
-      ) {
-        analyserNode.getByteFrequencyData(freqDataArray);
-        for (let k = 0; k < 10; k++) {
-          if (freqDataArray[k] > 15) {
-            hasFreq = true;
-            break;
-          }
-        }
-      }
-
-      radialCtx.lineWidth = 3;
-      radialCtx.lineCap = "round";
-
-      for (let i = 0; i < spokes; i++) {
-        const angle = (i / spokes) * Math.PI * 2 + ts * 0.0005;
-        let amp = 0.25;
-
-        if (hasFreq) {
-          const bin = Math.floor((i / spokes) * (freqDataArray.length * 0.6));
-          amp = Math.max(0.15, freqDataArray[bin] / 255);
-        } else {
-          amp =
-            0.35 +
-            0.28 * Math.sin(ts * 0.006 + i * 0.4) +
-            0.18 * Math.cos(ts * 0.009 - i * 0.3);
-        }
-
-        const len = 8 + amp * 28;
-        const x1 = cx + Math.cos(angle) * baseRadius;
-        const y1 = cy + Math.sin(angle) * baseRadius;
-        const x2 = cx + Math.cos(angle) * (baseRadius + len);
-        const y2 = cy + Math.sin(angle) * (baseRadius + len);
-
-        radialCtx.strokeStyle =
-          i % 2 === 0 ? `rgba(${themeRgb}, 0.9)` : "rgba(255, 255, 255, 0.78)";
-        radialCtx.beginPath();
-        radialCtx.moveTo(x1, y1);
-        radialCtx.lineTo(x2, y2);
-        radialCtx.stroke();
-      }
-    }
-  }
-  requestAnimationFrame(phase8Tick);
-
-  // 5. Add Controls to Three-Dots Context Menu
-  const ctxMenu =
-    typeof contextMenu !== "undefined" && contextMenu
-      ? contextMenu
-      : document.getElementById("contextMenu");
-
-  if (ctxMenu) {
-    // 8D Spatial Audio Toggle Button
-    if (!document.getElementById("ctxSpatial8DBtn")) {
-      const btn8D = document.createElement("button");
-      btn8D.id = "ctxSpatial8DBtn";
-      btn8D.type = "button";
-      btn8D.className =
-        "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:text-white hover:bg-white/10 transition text-left";
-      btn8D.innerHTML = `<i class="ri-headphone-line text-sm text-cyan-400"></i><span>8D Spatial Audio: Off</span>`;
-      btn8D.onclick = (e) => {
-        e.stopPropagation();
-        is8DEnabled = !is8DEnabled;
-        const panner = ensureStereoPanner();
-        if (!is8DEnabled && panner) {
-          panner.pan.value = 0;
-        }
-        btn8D.innerHTML = `<i class="ri-headphone-line text-sm text-cyan-400"></i><span>8D Spatial Audio: ${is8DEnabled ? "On" : "Off"}</span>`;
-        if (typeof showToast === "function") {
-          showToast(
-            is8DEnabled
-              ? "8D Spatial Audio On (Use Headphones!)"
-              : "8D Spatial Audio Off",
-          );
-        }
-      };
-      ctxMenu.appendChild(btn8D);
-    }
-
-    // Visualizer Mode Switcher Button
-    if (!document.getElementById("ctxVizModeBtn")) {
-      const vizBtn = document.createElement("button");
-      vizBtn.id = "ctxVizModeBtn";
-      vizBtn.type = "button";
-      vizBtn.className =
-        "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:text-white hover:bg-white/10 transition text-left";
-      vizBtn.innerHTML = `<i class="ri-equalizer-2-line text-sm text-emerald-400"></i><span>Visualizer: Spectrum Bars</span>`;
-      vizBtn.onclick = (e) => {
-        e.stopPropagation();
-        setVisualizerMode(currentVizMode + 1);
-      };
-      ctxMenu.appendChild(vizBtn);
-    }
-  }
-
-  // Keyboard shortcut 'V' to cycle Visualizer Modes
-  document.addEventListener("keydown", (e) => {
-    const tag = document.activeElement?.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA") return;
-    if (e.key.toLowerCase() === "v") {
-      e.preventDefault();
-      setVisualizerMode(currentVizMode + 1);
-    }
-  });
-})();
 
 // =========================================================
 // STEP 8: DOLBY ATMOS / SPATIAL AUDIO SOUNDSTAGE ENGINE
@@ -3254,8 +3099,8 @@ initSwipeAndHaptics();
       sideGainR.gain.setTargetAtTime(width, now, 0.04);
       mudCut.gain.setTargetAtTime(isSpatialOn ? -2.0 : 0.0, now, 0.04);
       subPunch.gain.setTargetAtTime(isSpatialOn ? 2.8 : 0.0, now, 0.04);
-      harshTamer.gain.setTargetAtTime(isSpatialOn ? -1.8 : 0.0, now, 0.04);
-      airLift.gain.setTargetAtTime(isSpatialOn ? 1.5 : 0.0, now, 0.04);
+      harshTamer.gain.setTargetAtTime(isSpatialOn ? -3.8 : 0.0, now, 0.04);
+      airLift.gain.setTargetAtTime(isSpatialOn ? 0.0 : 0.0, now, 0.04);
     }
 
     const btn = document.getElementById("ctxSpatialAtmosBtn");
@@ -3931,10 +3776,12 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), {
   margin: 0 !important;
   padding-top: 0 !important;
   border-radius: 0 !important;
+  background-color: #141416 !important;
   z-index: 9999 !important;
   overflow-y: auto !important;
   -webkit-overflow-scrolling: touch !important;
 }
+
 
 #amStickyLyricsTop {
   position: sticky;
@@ -4330,6 +4177,39 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), {
         -webkit-overflow-scrolling: touch !important;
       }
 
+      /* Scrollbar width hamesha reserved rahe (jump/change band) */
+#queueList {
+  overflow-y: scroll !important;
+  scrollbar-gutter: stable !important;
+}
+
+/* Uniform dark sleek scrollbar across all tabs */
+#queueList::-webkit-scrollbar {
+  width: 5px !important;
+}
+#queueList::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+#queueList::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22) !important;
+  border-radius: 999px !important;
+}
+
+/* Song row mein thumbnail, title aur artist ka gap lock karo */
+#queueList > div {
+  gap: 8px !important;
+}
+#queueList > div > button:first-child {
+  gap: 12px !important;
+  align-items: center !important;
+}
+#queueList img {
+  width: 40px !important;
+  height: 40px !important;
+  flex-shrink: 0 !important;
+  display: block !important;
+}
+
       @media (max-width: 768px) {
         /* Static 370px height (no vh/dvh) + bottom:auto prevents bottom clipping when iOS keyboard opens */
         .am-fixed-drawer {
@@ -4364,9 +4244,6 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), {
 @keyframes amTabFade {
         from { opacity: 0.85; }
         to   { opacity: 1; }
-      }
-      .am-tab-fade {
-        animation: amTabFade 0.12s ease-out both;
       }
     `;
     document.head.appendChild(style);
@@ -5129,28 +5006,24 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), {
       document.querySelector(".am-fixed-drawer")
     );
   }
-
   function findQueueToggleButton(target) {
     if (!target) return null;
-    const direct = target.closest(
-      "#playlistBtn, #queueBtn, [aria-label*='Playlist' i], [aria-label*='Queue' i], [title*='Playlist' i], [title*='Queue' i]",
-    );
-    if (direct) return direct;
 
-    const btn = target.closest("button");
-    if (btn) {
-      const r = btn.getBoundingClientRect();
-      if (
-        r.top > window.innerHeight * 0.65 &&
-        r.left > window.innerWidth * 0.6
-      ) {
-        return btn;
-      }
+    // Drawer ke andar ke kisi bhi click (tabs, search, song rows, close btn) ko ignore karo
+    const drawer = findQueueDrawer();
+    if (drawer && drawer.contains(target)) {
+      return null;
     }
-    return null;
+
+    return target.closest(
+      "#queueToggleBtn, #playlistBtn, #queueBtn, [aria-label*='Playlist' i], [aria-label*='Queue' i], [title*='Playlist' i], [title*='Queue' i]",
+    );
   }
 
   function findThreeDotButton(target) {
+        if (!target) return null;
+    const drawer = findQueueDrawer();
+    if (drawer && drawer.contains(target)) return null;
     if (!target) return null;
     const explicit = target.closest(
       "#moreBtn, #optionsBtn, #menuBtn, [aria-label*='More' i], [aria-label*='Option' i], [title*='More' i], [title*='Option' i]",
@@ -5392,15 +5265,6 @@ document.addEventListener("gesturechange", (e) => e.preventDefault(), {
     if (artEl) artEl.classList.remove("am-art-hidden-for-morph");
     const miniCover = document.getElementById("amMiniLyricsCover");
     if (miniCover) miniCover.style.visibility = "";
-        const panel = document.getElementById("lyricsPanel");
-    if (panel) {
-      panel.classList.remove("hidden", "am-lyrics-closing");
-      panel.style.display = "";
-      panel.classList.remove("am-lyrics-reveal");
-      void panel.offsetWidth;
-      panel.classList.add("am-lyrics-reveal");
-    }
-
   }
 
   function waitForRect(finder, token, maxFrames = 14) {
