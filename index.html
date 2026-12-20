@@ -6,10 +6,13 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-<meta name="theme-color" content="#121214" />
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<meta name="apple-mobile-web-app-title" content="Apple Music" />
-
+    <meta name="theme-color" content="#f4f4f7" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <meta name="apple-mobile-web-app-title" content="Apple Music" />
 
     <title>Apple Music Fullscreen UI</title>
     <link
@@ -23,394 +26,703 @@
       rel="stylesheet"
     />
 
-<style>
-  html {
-  margin: 0 !important;
-  padding: 0 !important;
-  background-color: #121214 !important;
-  /* overflow: hidden yahan se hata do taaki background safe-area ke bahar ja sake */
-}
+    <style>
+      html {
+        margin: 0 !important;
+        padding: 0 !important;
+        background-color: #121214 !important;
+      }
 
-body {
-  margin: 0 !important;
-  padding: 0 !important;
-  width: 100% !important;
-  min-height: 100vh !important;
-  min-height: -webkit-fill-available !important;
-  background-color: transparent !important; /* Background wave div ko dikhne do */
-  touch-action: pan-x pan-y;
-  -ms-touch-action: pan-x pan-y;
-  overscroll-behavior-y: none;
-  -webkit-text-size-adjust: 100%;
-}
-@media (max-width: 768px) {
-  body {
-    position: relative !important;
-    width: 100% !important;
-    min-height: 100lvh !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: flex-end !important;
-    padding-top: max(12px, env(safe-area-inset-top)) !important;
-    padding-bottom: 0 !important;
-    box-sizing: border-box !important;
-  }
+      body {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+        min-height: 100vh !important;
+        min-height: -webkit-fill-available !important;
+        background-color: transparent !important;
+        touch-action: pan-x pan-y;
+        -ms-touch-action: pan-x pan-y;
+        overscroll-behavior-y: none;
+        -webkit-text-size-adjust: 100%;
+      }
 
-  main {
-    flex: 1 1 auto !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: flex-end !important;
-    padding-bottom: max(40px, env(safe-area-inset-bottom)) !important;
-    min-height: 0 !important;
-  }
+      @media (max-width: 768px) {
+        body {
+          position: relative !important;
+          width: 100% !important;
+          min-height: 100lvh !important;
+          display: flex !important;
+          flex-direction: column !important;
+          justify-content: flex-end !important;
+          padding-top: max(12px, env(safe-area-inset-top)) !important;
+          padding-bottom: 0 !important;
+          box-sizing: border-box !important;
+        }
 
-  main > section:first-of-type {
-    height: auto !important;
-    max-height: none !important;
-    justify-content: flex-end !important;
-    gap: 18px !important;
-    margin-top: auto !important;
-    margin-bottom: 0 !important;
-  }
-}
+        main {
+          flex: 1 1 auto !important;
+          display: flex !important;
+          flex-direction: column !important;
+          justify-content: flex-end !important;
+          padding-bottom: max(40px, env(safe-area-inset-bottom)) !important;
+          min-height: 0 !important;
+        }
 
-
-</style>
+        main > section:first-of-type {
+          height: auto !important;
+          max-height: none !important;
+          justify-content: flex-end !important;
+          gap: 18px !important;
+          margin-top: auto !important;
+          margin-bottom: 0 !important;
+        }
+      }
+    </style>
     <link rel="manifest" href="./manifest.json" />
-
   </head>
-  <body
-    class="relative h-dvh w-screen text-white flex flex-col overflow-hidden"
-  >
-
-  <!-- DYNAMIC COLOR WAVE BACKGROUND -->
-<div
-  style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 0;"
-  class="overflow-hidden pointer-events-none bg-[#121214]"
->
-  <div
-    id="waveLayer1"
-    class="absolute inset-0 gpu-wave-1 transition-all duration-1000"
-  ></div>
-  <div
-    id="waveLayer2"
-    class="absolute inset-0 gpu-wave-2 transition-all duration-1000"
-  ></div>
-  <div
-    class="absolute inset-0 bg-gradient-to-b from-black/20 via-black/35 to-black/50"
-  ></div>
-</div>
-
-
-
-
-    <!-- Top Grabber Pill + Desktop Fullscreen Button -->
-    <header
-      class="w-full pt-3 pb-1 px-5 flex items-center justify-center relative z-30 shrink-0"
-    >
-      <div class="w-9 h-1 rounded-full bg-white/30"></div>
-
-      <div
-        class="hidden sm:flex items-center gap-2 text-white/60 absolute right-5 top-3"
-      >
-        <button
-          id="fullscreenBtn"
-          class="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/15 hover:text-white flex items-center justify-center transition"
-          title="Toggle Fullscreen"
-        >
-          <i class="ri-fullscreen-exit-line text-sm"></i>
-        </button>
-      </div>
-    </header>
-
-    <!-- Status Toast -->
+  <body class="relative h-dvh w-screen text-white flex flex-col overflow-hidden">
+    <!-- Status Toast (Always on top of Home & Player) -->
     <div
       id="playerToast"
-      class="fixed top-11 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full bg-black/80 border border-white/15 backdrop-blur-xl text-xs text-white/90 shadow-xl opacity-0 pointer-events-none transition-opacity duration-300 z-50 whitespace-nowrap"
+      class="fixed top-11 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full bg-black/85 border border-white/15 backdrop-blur-xl text-xs text-white/95 shadow-xl opacity-0 pointer-events-none transition-opacity duration-300 z-[110] whitespace-nowrap"
     ></div>
 
-    <!-- Main Stage -->
-    <main
-      class="relative z-10 flex-1 w-full max-w-6xl mx-auto px-6 sm:px-8 py-2 sm:py-4 flex flex-col lg:flex-row items-center justify-center gap-6 lg:gap-20 min-h-0"
+    <!-- EXISTING FULLSCREEN MUSIC PLAYER SHEET (Draggable Down) -->
+    <div
+      id="playerSheetLayer"
+      class="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#121214]"
     >
-      <!-- Now Playing Column -->
-      <section
-        class="w-full max-w-[370px] sm:max-w-[400px] h-full max-h-[760px] flex flex-col justify-evenly shrink-0"
+      <!-- DYNAMIC COLOR WAVE BACKGROUND -->
+      <div
+        style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 0;"
+        class="overflow-hidden pointer-events-none bg-[#121214]"
       >
-        <!-- 1. Album Artwork -->
         <div
-  class="w-[min(86vw,355px)] sm:w-[380px] aspect-square mx-auto rounded-2xl overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.65)] ring-1 ring-white/15 transition-transform duration-500 shrink-0"
->
+          id="waveLayer1"
+          class="absolute inset-0 gpu-wave-1 transition-all duration-1000"
+        ></div>
+        <div
+          id="waveLayer2"
+          class="absolute inset-0 gpu-wave-2 transition-all duration-1000"
+        ></div>
+        <div
+          class="absolute inset-0 bg-gradient-to-b from-black/20 via-black/35 to-black/50"
+        ></div>
+      </div>
 
-          <img
-            id="albumCover"
-            crossorigin="anonymous"
-            src="./Casa-Tupka-Anthemo.webp"
-            alt="Album Cover"
-            class="w-full h-full object-cover"
-          />
-        </div>
-
-       <div class="w-full flex items-center justify-between gap-3">
-  <div class="min-w-0 flex-1 text-left">
-    <h1
-      id="trackTitle"
-      class="text-[24px] sm:text-[26px] font-bold tracking-tight text-white truncate leading-snug"
-    >
-      Loading...
-    </h1>
-    <p
-      id="trackArtist"
-      class="text-[17px] sm:text-[18px] text-white/60 truncate mt-0.5 font-normal"
-    >
-      Artist
-    </p>
-  </div>
-
-  <div class="flex items-center gap-3 shrink-0">
-    <button
-      id="favoriteBtn"
-      class="w-8 h-8 rounded-full bg-white/[0.12] hover:bg-white/20 text-white/85 flex items-center justify-center transition"
-      title="Favorite"
-    >
-      <i id="favoriteIcon" class="ri-star-line text-[22px]"></i>
-    </button>
-
-    <div class="relative">
-      <button
-        id="moreBtn"
-        class="w-8 h-8 rounded-full bg-white/[0.12] hover:bg-white/20 text-white/85 flex items-center justify-center transition"
-        title="More Options"
+      <!-- Top Grabber Pill + Desktop Fullscreen Button -->
+      <header
+        class="w-full pt-3 pb-1 px-5 flex items-center justify-center relative z-30 shrink-0"
       >
-        <i class="ri-more-fill text-[22px]"></i>
-      </button>
-      <!-- contextMenu same rahega -->
+        <div class="w-9 h-1 rounded-full bg-white/30"></div>
 
-
-              <div
-                id="contextMenu"
-                class="hidden absolute right-0 bottom-10 w-52 bg-[#252528]/95 backdrop-blur-xl border border-white/15 rounded-2xl py-1.5 shadow-2xl text-[13px] text-white/90 z-40"
-              >
-                <button
-                  id="uploadLocalMenuBtn"
-                  class="w-full px-3.5 py-2 text-left hover:bg-white/10 flex items-center justify-between transition"
-                >
-                  <span>Load Local MP3s...</span>
-                  <i class="ri-folder-music-line text-white/60"></i>
-                </button>
-                <div class="my-1 border-t border-white/10"></div>
-                <button
-                  id="copyTrackBtn"
-                  class="w-full px-3.5 py-2 text-left hover:bg-white/10 flex items-center justify-between transition"
-                >
-                  <span>Copy Track Info</span>
-                  <span class="text-[10px] text-white/40">Ctrl+C</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 3. Progress Scrubber -->
-        <div class="w-full">
-          <div
-            id="scrubberWrapper"
-            class="relative w-full h-5 flex items-center group cursor-pointer"
+        <div
+          class="hidden sm:flex items-center gap-2 text-white/60 absolute right-5 top-3"
+        >
+          <button
+            id="fullscreenBtn"
+            class="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/15 hover:text-white flex items-center justify-center transition"
+            title="Toggle Fullscreen"
           >
-<div class="w-full h-[6px] group-hover:h-[10px] bg-white/20 rounded-full overflow-hidden transition-all">
-  <div
-    id="progressFill"
-    class="h-full bg-white/75 group-hover:bg-white rounded-full w-0 transition-colors"
-  ></div>
-</div>
+            <i class="ri-fullscreen-exit-line text-sm"></i>
+          </button>
+        </div>
+      </header>
 
-            <div
-              id="progressThumb"
-              style="left: 0%"
-              class="absolute -translate-x-1/2 w-3 h-3 rounded-full bg-white shadow opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
-            ></div>
-            <input
-              id="progressSlider"
-              type="range"
-              min="0"
-              max="100"
-              step="0.1"
-              value="0"
-              class="apple-range absolute inset-0 w-full h-full opacity-0"
+      <!-- Main Stage -->
+      <main
+        class="relative z-10 flex-1 w-full max-w-6xl mx-auto px-6 sm:px-8 py-2 sm:py-4 flex flex-col lg:flex-row items-center justify-center gap-6 lg:gap-20 min-h-0"
+      >
+        <!-- Now Playing Column -->
+        <section
+          class="w-full max-w-[370px] sm:max-w-[400px] h-full max-h-[760px] flex flex-col justify-evenly shrink-0"
+        >
+          <!-- 1. Album Artwork -->
+          <div
+            class="w-[min(86vw,355px)] sm:w-[380px] aspect-square mx-auto rounded-2xl overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.65)] ring-1 ring-white/15 transition-transform duration-500 shrink-0"
+          >
+            <img
+              id="albumCover"
+              crossorigin="anonymous"
+              src="./Casa-Tupka-Anthemo.webp"
+              alt="Album Cover"
+              class="w-full h-full object-cover"
             />
           </div>
 
-          <div class="w-full flex items-center justify-between mt-1">
-            <span
-              id="elapsedTime"
-              class="text-[13px] font-medium tabular-nums text-white/50"
-              >0:00</span
+          <!-- 2. Track Info + Favorite + More Menu -->
+          <div class="w-full flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1 text-left">
+              <h1
+                id="trackTitle"
+                class="text-[24px] sm:text-[26px] font-bold tracking-tight text-white truncate leading-snug"
+              >
+                Loading...
+              </h1>
+              <p
+                id="trackArtist"
+                class="text-[17px] sm:text-[18px] text-white/60 truncate mt-0.5 font-normal"
+              >
+                Artist
+              </p>
+            </div>
+
+            <div class="flex items-center gap-3 shrink-0">
+              <button
+                id="favoriteBtn"
+                class="w-8 h-8 rounded-full bg-white/[0.12] hover:bg-white/20 text-white/85 flex items-center justify-center transition"
+                title="Favorite"
+              >
+                <i id="favoriteIcon" class="ri-star-line text-[22px]"></i>
+              </button>
+
+              <div class="relative">
+                <button
+                  id="moreBtn"
+                  class="w-8 h-8 rounded-full bg-white/[0.12] hover:bg-white/20 text-white/85 flex items-center justify-center transition"
+                  title="More Options"
+                >
+                  <i class="ri-more-fill text-[22px]"></i>
+                </button>
+
+                <div
+                  id="contextMenu"
+                  class="hidden absolute right-0 bottom-10 w-52 bg-[#252528]/95 backdrop-blur-xl border border-white/15 rounded-2xl py-1.5 shadow-2xl text-[13px] text-white/90 z-40"
+                >
+                  <button
+                    id="uploadLocalMenuBtn"
+                    class="w-full px-3.5 py-2 text-left hover:bg-white/10 flex items-center justify-between transition"
+                  >
+                    <span>Load Local MP3s...</span>
+                    <i class="ri-folder-music-line text-white/60"></i>
+                  </button>
+                  <div class="my-1 border-t border-white/10"></div>
+                  <button
+                    id="copyTrackBtn"
+                    class="w-full px-3.5 py-2 text-left hover:bg-white/10 flex items-center justify-between transition"
+                  >
+                    <span>Copy Track Info</span>
+                    <span class="text-[10px] text-white/40">Ctrl+C</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. Progress Scrubber -->
+          <div class="w-full">
+            <div
+              id="scrubberWrapper"
+              class="relative w-full h-5 flex items-center group cursor-pointer"
             >
-            <span
-              id="audioBadge"
-              class="inline-flex items-center gap-1 text-[12px] font-semibold tracking-wide uppercase text-white/40"
+              <div
+                class="w-full h-[6px] group-hover:h-[10px] bg-white/20 rounded-full overflow-hidden transition-all"
+              >
+                <div
+                  id="progressFill"
+                  class="h-full bg-white/75 group-hover:bg-white rounded-full w-0 transition-colors"
+                ></div>
+              </div>
+
+              <div
+                id="progressThumb"
+                style="left: 0%"
+                class="absolute -translate-x-1/2 w-3 h-3 rounded-full bg-white shadow opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
+              ></div>
+              <input
+                id="progressSlider"
+                type="range"
+                min="0"
+                max="100"
+                step="0.1"
+                value="0"
+                class="apple-range absolute inset-0 w-full h-full opacity-0"
+              />
+            </div>
+
+            <div class="w-full flex items-center justify-between mt-1">
+              <span
+                id="elapsedTime"
+                class="text-[13px] font-medium tabular-nums text-white/50"
+                >0:00</span
+              >
+              <span
+                id="audioBadge"
+                class="inline-flex items-center gap-1 text-[12px] font-semibold tracking-wide uppercase text-white/40"
+              >
+                <i class="ri-sound-module-line text-[11px]"></i>
+                <span>Lossless</span>
+              </span>
+              <span
+                id="remainingTime"
+                class="text-[13px] font-medium tabular-nums text-white/50"
+                >-0:00</span
+              >
+            </div>
+          </div>
+
+          <!-- 4. Transport Controls -->
+          <div class="w-full flex items-center justify-center gap-10 px-1 py-1">
+            <button
+              id="prevBtn"
+              class="text-white hover:scale-105 active:scale-95 transition p-2"
+              title="Previous"
             >
-              <i class="ri-sound-module-line text-[11px]"></i>
-              <span>Lossless</span>
-            </span>
-            <span
-              id="remainingTime"
-              class="text-[13px] font-medium tabular-nums text-white/50"
-              >-0:00</span
+              <i class="ri-rewind-fill text-[42px] sm:text-[46px]"></i>
+            </button>
+
+            <button
+              id="playPauseBtn"
+              class="w-20 h-20 rounded-full text-white hover:bg-white/10 active:scale-95 flex items-center justify-center transition"
+              title="Play / Pause"
             >
+              <i id="playPauseIcon" class="ri-play-fill text-[56px] ml-0.5"></i>
+            </button>
+
+            <button
+              id="nextBtn"
+              class="text-white hover:scale-105 active:scale-95 transition p-2"
+              title="Next"
+            >
+              <i class="ri-speed-fill text-[42px] sm:text-[46px]"></i>
+            </button>
+          </div>
+
+          <!-- 5. Volume Slider -->
+          <div class="w-full flex items-center gap-3">
+            <button
+              id="volumeBtn"
+              class="text-white/50 hover:text-white transition shrink-0"
+              title="Mute / Unmute"
+            >
+              <i id="volumeIcon" class="ri-volume-down-fill text-xl"></i>
+            </button>
+
+            <div class="relative flex-1 h-6 flex items-center group cursor-pointer">
+              <div
+                class="w-full h-[6px] group-hover:h-[8px] bg-white/20 rounded-full overflow-hidden transition-all"
+              >
+                <div
+                  id="volumeFill"
+                  class="h-full bg-white/75 group-hover:bg-white rounded-full w-full transition-colors"
+                ></div>
+              </div>
+              <input
+                id="volumeSlider"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value="100"
+                class="apple-range absolute inset-0 w-full h-full opacity-0"
+              />
+            </div>
+
+            <i class="ri-volume-up-fill text-xl text-white/50 shrink-0"></i>
+          </div>
+
+          <!-- 6. Bottom Utility Icons -->
+          <div class="w-full flex items-center justify-around pt-1">
+            <button
+              id="lyricsToggleBtn"
+              class="w-10 h-10 rounded-xl flex items-center justify-center text-white/60 hover:text-white transition"
+              title="Toggle Lyrics (L)"
+            >
+              <svg
+                id="lyricsIconSvg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="w-[22px] h-[22px]"
+              >
+                <path
+                  d="M5 4.5h14a2.5 2.5 0 0 1 2.5 2.5v8.5a2.5 2.5 0 0 1-2.5 2.5h-5.5L9 21.5V18H5a2.5 2.5 0 0 1-2.5-2.5V7A2.5 2.5 0 0 1 5 4.5z"
+                />
+                <path
+                  d="M9.5 9.2c-.8 0-1.3.5-1.3 1.3v2.3h2.3v-2.1H9.4c0-.5.3-.8.8-.9m4.5-.6c-.8 0-1.3.5-1.3 1.3v2.3h2.3v-2.1h-1.1c0-.5.3-.8.8-.9"
+                  fill="currentColor"
+                  stroke="none"
+                />
+              </svg>
+            </button>
+
+            <button
+              id="queueToggleBtn"
+              class="w-10 h-10 rounded-xl flex items-center justify-center text-white/60 hover:text-white transition"
+              title="Search & Playlists (Q)"
+            >
+              <i class="ri-search-line text-2xl"></i>
+            </button>
+
+            <button
+              id="continuePlayingBtn"
+              class="w-10 h-10 rounded-xl flex items-center justify-center text-white/60 hover:text-white transition"
+              title="Continue Playing"
+            >
+              <i class="ri-list-check text-2xl"></i>
+            </button>
+          </div>
+        </section>
+
+        <!-- Split Lyrics Panel -->
+        <section
+          id="lyricsPanel"
+          class="hidden fixed inset-x-0 bottom-0 top-12 bg-[#141416]/95 backdrop-blur-2xl px-6 pt-4 pb-24 z-30 lg:static lg:inset-auto lg:bg-transparent lg:backdrop-blur-none lg:p-0 lg:z-auto w-full lg:max-w-lg lg:h-[65vh] overflow-y-auto lyrics-scroll space-y-5"
+        >
+          <div class="flex items-center justify-between lg:hidden mb-2">
+            <span
+              class="text-xs font-semibold uppercase tracking-wider text-white/50"
+              >Lyrics</span
+            >
+            <button
+              id="closeLyricsMobileBtn"
+              class="w-7 h-7 rounded-full bg-white/10 text-white/70 flex items-center justify-center"
+            >
+              <i class="ri-close-line text-base"></i>
+            </button>
+          </div>
+          <div id="lyricsContainer" class="space-y-5 py-4 lg:py-6"></div>
+          <p
+            id="writtenByText"
+            class="text-xs font-medium text-white/45 pt-4 pb-10"
+          ></p>
+        </section>
+
+        <!-- Apple Music Style Continue Playing Queue Panel -->
+        <section
+          id="continuePlayingPanel"
+          class="hidden fixed inset-x-0 bottom-0 top-12 bg-[#141416]/95 backdrop-blur-2xl px-6 pt-4 pb-24 z-30 lg:static lg:inset-auto lg:bg-transparent lg:backdrop-blur-none lg:p-0 lg:z-auto w-full lg:max-w-lg lg:h-[65vh] flex flex-col"
+        >
+          <!-- Mobile Header -->
+          <div class="flex items-center justify-between lg:hidden mb-3 shrink-0">
+            <span
+              class="text-xs font-semibold uppercase tracking-wider text-white/50"
+              >Up Next</span
+            >
+            <button
+              id="closeContinuePlayingBtn"
+              class="w-7 h-7 rounded-full bg-white/10 text-white/70 flex items-center justify-center"
+            >
+              <i class="ri-close-line text-base"></i>
+            </button>
+          </div>
+
+          <!-- Shuffle / Repeat / Autoplay Pill Row -->
+          <div class="grid grid-cols-3 gap-2.5 mb-5 shrink-0">
+            <button
+              id="shuffleBtn"
+              class="h-10 rounded-full bg-white/10 text-white/60 hover:bg-white/20 flex items-center justify-center transition"
+              title="Shuffle: Off"
+            >
+              <i class="ri-shuffle-line text-xl"></i>
+            </button>
+
+            <button
+              id="repeatBtn"
+              class="h-10 rounded-full bg-white/10 text-white/60 hover:bg-white/20 flex items-center justify-center transition"
+              title="Repeat: All"
+            >
+              <i id="repeatIcon" class="ri-repeat-line text-xl"></i>
+            </button>
+
+            <button
+              id="autoplayPillBtn"
+              class="h-10 rounded-full bg-white/85 text-black hover:bg-white flex items-center justify-center transition"
+              title="Autoplay: On"
+            >
+              <i class="ri-infinity-line text-xl"></i>
+            </button>
+          </div>
+
+          <!-- Heading -->
+          <div class="mb-3 shrink-0">
+            <h2 class="text-lg font-bold text-white leading-tight">
+              Continue Playing
+            </h2>
+            <p id="continuePlayingSub" class="text-xs text-white/55 mt-0.5">
+              AutoPlaying similar music
+            </p>
+          </div>
+
+          <!-- 10+ Next Tracks List -->
+          <div
+            id="continuePlayingList"
+            class="flex-1 min-h-0 overflow-y-auto lyrics-scroll space-y-2 pr-1"
+          ></div>
+        </section>
+      </main>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- IOS 26 APPLE MUSIC HOME SECTION (LIGHT MODE + LIQUID GLASS) -->
+    <!-- ========================================================= -->
+    <section
+      id="homeSectionView"
+      class="fixed inset-0 z-40 hidden flex-col bg-white text-black overflow-y-auto pb-40"
+      style="padding-top: max(18px, env(safe-area-inset-top)); -webkit-overflow-scrolling: touch;"
+    >
+      <div class="w-full max-w-2xl mx-auto">
+        <!-- Top Header -->
+        <div class="flex items-center justify-between px-5 mb-5">
+          <h1 class="text-[34px] font-bold tracking-tight leading-none text-black">
+            Home
+          </h1>
+          <button
+            id="homeAvatarBtn"
+            type="button"
+            class="w-9 h-9 rounded-full bg-gradient-to-br from-slate-400 via-indigo-400 to-slate-500 text-white text-sm font-semibold flex items-center justify-center shadow-sm active:scale-95 transition"
+            title="Open Now Playing"
+          >
+            AT
+          </button>
+        </div>
+
+        <!-- 1. Top Picks for You -->
+        <div id="homeSecTopPicks" class="mb-7">
+          <h2 class="px-5 text-[21px] font-bold tracking-tight text-black mb-3">
+            Top Picks for You
+          </h2>
+          <div
+            id="homeTopPicksRow"
+            class="flex gap-3.5 overflow-x-auto px-5 pb-1 snap-x snap-mandatory am-no-scrollbar"
+          ></div>
+        </div>
+
+        <!-- 2. Recently Played -->
+        <div id="homeSecRecent" class="mb-7">
+          <h2
+            class="px-5 text-[21px] font-bold tracking-tight text-black mb-3 flex items-center gap-1"
+          >
+            <span>Recently Played</span>
+            <i class="ri-arrow-right-s-line text-black/40 text-2xl font-normal"></i>
+          </h2>
+          <div
+            id="homeRecentlyPlayedRow"
+            class="flex gap-3.5 overflow-x-auto px-5 pb-1 snap-x snap-mandatory am-no-scrollbar"
+          ></div>
+        </div>
+
+        <!-- 3. New Releases for You -->
+        <div id="homeSecNew" class="mb-7">
+          <h2
+            class="px-5 text-[21px] font-bold tracking-tight text-black mb-3 flex items-center gap-1"
+          >
+            <span>New Releases for You</span>
+            <i class="ri-arrow-right-s-line text-black/40 text-2xl font-normal"></i>
+          </h2>
+          <div
+            id="homeNewReleasesRow"
+            class="flex gap-3.5 overflow-x-auto px-5 pb-1 snap-x snap-mandatory am-no-scrollbar"
+          ></div>
+        </div>
+
+        <!-- 4. Back in Rotation -->
+        <div id="homeSecRotation" class="mb-7">
+          <h2
+            class="px-5 text-[21px] font-bold tracking-tight text-black mb-3 flex items-center gap-1"
+          >
+            <span>Back in Rotation</span>
+            <i class="ri-arrow-right-s-line text-black/40 text-2xl font-normal"></i>
+          </h2>
+          <div
+            id="homeRotationRow"
+            class="flex gap-3.5 overflow-x-auto px-5 pb-1 snap-x snap-mandatory am-no-scrollbar"
+          ></div>
+        </div>
+
+        <!-- 5. Stations for You -->
+        <div id="homeSecStations" class="mb-7">
+          <h2 class="px-5 text-[21px] font-bold tracking-tight text-black mb-3">
+            Stations for You
+          </h2>
+          <div
+            id="homeStationsRow"
+            class="flex gap-3.5 overflow-x-auto px-5 pb-1 snap-x snap-mandatory am-no-scrollbar"
+          ></div>
+        </div>
+
+        <!-- 6. Find Your Mood -->
+        <div id="homeSecMoods" class="mb-7">
+          <h2 class="px-5 text-[21px] font-bold tracking-tight text-black mb-3">
+            Find Your Mood
+          </h2>
+          <div
+            id="homeMoodsRow"
+            class="flex gap-3.5 overflow-x-auto px-5 pb-1 snap-x snap-mandatory am-no-scrollbar"
+          ></div>
+        </div>
+
+        <!-- 7. More Like [Recent Song] -->
+        <div id="homeSecMoreLike" class="mb-7 hidden">
+          <div class="px-5 mb-3 flex items-center gap-2.5">
+            <img
+              id="homeMoreLikeThumb"
+              src="./Apple_music_logo.webp"
+              alt=""
+              class="w-9 h-9 rounded-lg object-cover shadow-sm ring-1 ring-black/10 shrink-0"
+            />
+            <div class="min-w-0">
+              <p
+                class="text-[11px] font-semibold uppercase tracking-wide text-black/45 leading-none"
+              >
+                More Like
+              </p>
+              <h2
+                class="text-[19px] font-bold tracking-tight text-black truncate flex items-center gap-0.5 leading-tight mt-0.5"
+              >
+                <span id="homeMoreLikeTitle" class="truncate">Track</span>
+                <i class="ri-arrow-right-s-line text-black/40 text-xl shrink-0"></i>
+              </h2>
+            </div>
+          </div>
+          <div
+            id="homeMoreLikeRow"
+            class="flex gap-3.5 overflow-x-auto px-5 pb-1 snap-x snap-mandatory am-no-scrollbar"
+          ></div>
+        </div>
+
+        <!-- 8. Favourite Artists -->
+        <div id="homeSecArtists" class="mb-6">
+          <h2
+            class="px-5 text-[21px] font-bold tracking-tight text-black mb-3 flex items-center gap-1"
+          >
+            <span>Favourite Artists</span>
+            <i class="ri-arrow-right-s-line text-black/40 text-2xl font-normal"></i>
+          </h2>
+          <div
+            id="homeArtistsRow"
+            class="flex gap-3.5 overflow-x-auto px-5 pb-1 snap-x snap-mandatory am-no-scrollbar"
+          ></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- IOS 26 LIQUID GLASS FLOATING DOCK (Auto-Morphs on Scroll) -->
+    <div
+      id="iosLiquidDock"
+      class="fixed inset-x-0 bottom-0 z-[60] hidden px-3.5 pb-3 pointer-events-none"
+      style="padding-bottom: max(12px, env(safe-area-inset-bottom));"
+    >
+      <div id="iosDockInner" class="w-full max-w-xl mx-auto flex flex-col gap-2.5">
+        <!-- Compact Home Circle (Visible ONLY when scrolled down) -->
+        <button
+          id="iosDockCompactHomeBtn"
+          type="button"
+          class="am-dock-compact-home pointer-events-auto hidden w-[50px] h-[50px] rounded-full am-liquid-glass items-center justify-center text-[#fa2d48] shrink-0 active:scale-95 transition"
+          title="Home"
+        >
+          <i class="ri-home-5-fill text-[22px]"></i>
+        </button>
+
+        <!-- Floating Mini-Player Pill -->
+        <div
+          id="iosMiniPlayerBar"
+          class="am-dock-mini pointer-events-auto h-[54px] rounded-full am-liquid-glass px-2.5 flex items-center gap-2.5 min-w-0 flex-1"
+        >
+          <button
+            id="iosMiniExpandBtn"
+            type="button"
+            class="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+          >
+            <img
+              id="iosMiniCover"
+              src="./Apple_music_logo.webp"
+              alt="Cover"
+              class="w-9 h-9 rounded-lg object-cover shrink-0 shadow-sm ring-1 ring-black/10"
+            />
+            <div class="min-w-0 flex-1">
+              <p
+                id="iosMiniTitle"
+                class="text-[13.5px] font-semibold text-black truncate leading-tight"
+              >
+                Not Playing
+              </p>
+              <p
+                id="iosMiniArtist"
+                class="text-[11.5px] text-black/60 truncate leading-tight"
+              >
+                Apple Music
+              </p>
+            </div>
+          </button>
+
+          <div class="flex items-center gap-0.5 shrink-0 pr-1">
+            <button
+              id="iosMiniPlayBtn"
+              type="button"
+              class="w-9 h-9 rounded-full hover:bg-black/5 text-black flex items-center justify-center active:scale-90 transition"
+              title="Toggle playback"
+            >
+              <i id="iosMiniPlayIcon" class="ri-play-fill text-[22px]"></i>
+            </button>
+            <button
+              id="iosMiniNextBtn"
+              type="button"
+              class="am-dock-next-btn w-9 h-9 rounded-full hover:bg-black/5 text-black flex items-center justify-center active:scale-90 transition"
+              title="Next"
+            >
+              <i class="ri-speed-fill text-[20px]"></i>
+            </button>
           </div>
         </div>
 
-<!-- 4. Transport Controls -->
-<div class="w-full flex items-center justify-center gap-10 px-1 py-1">
-  <button id="prevBtn" class="text-white hover:scale-105 active:scale-95 transition p-2" title="Previous">
-    <i class="ri-rewind-fill text-[42px] sm:text-[46px]"></i>
-  </button>
-
-  <button id="playPauseBtn" class="w-20 h-20 rounded-full text-white hover:bg-white/10 active:scale-95 flex items-center justify-center transition" title="Play / Pause">
-    <i id="playPauseIcon" class="ri-play-fill text-[56px] ml-0.5"></i>
-  </button>
-
-  <button id="nextBtn" class="text-white hover:scale-105 active:scale-95 transition p-2" title="Next">
-    <i class="ri-speed-fill text-[42px] sm:text-[46px]"></i>
-  </button>
-</div>
-
-
-
-<!-- 5. Volume Slider -->
-<div class="w-full flex items-center gap-3">
-  <button id="volumeBtn" class="text-white/50 hover:text-white transition shrink-0" title="Mute / Unmute">
-    <i id="volumeIcon" class="ri-volume-down-fill text-xl"></i>
-  </button>
-
-  <div class="relative flex-1 h-6 flex items-center group cursor-pointer">
-    <div class="w-full h-[6px] group-hover:h-[8px] bg-white/20 rounded-full overflow-hidden transition-all">
-      <div id="volumeFill" class="h-full bg-white/75 group-hover:bg-white rounded-full w-full transition-colors"></div>
-    </div>
-    <input id="volumeSlider" type="range" min="0" max="100" step="1" value="100" class="apple-range absolute inset-0 w-full h-full opacity-0" />
-  </div>
-
-  <i class="ri-volume-up-fill text-xl text-white/50 shrink-0"></i>
-</div>
-
-
-<!-- 6. Bottom Utility Icons -->
-<div class="w-full flex items-center justify-around pt-1">
-  <button
-    id="lyricsToggleBtn"
-    class="w-10 h-10 rounded-xl flex items-center justify-center text-white/60 hover:text-white transition"
-    title="Toggle Lyrics (L)"
-  >
-    <svg id="lyricsIconSvg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-[22px] h-[22px]">
-      <path d="M5 4.5h14a2.5 2.5 0 0 1 2.5 2.5v8.5a2.5 2.5 0 0 1-2.5 2.5h-5.5L9 21.5V18H5a2.5 2.5 0 0 1-2.5-2.5V7A2.5 2.5 0 0 1 5 4.5z" />
-      <path d="M9.5 9.2c-.8 0-1.3.5-1.3 1.3v2.3h2.3v-2.1H9.4c0-.5.3-.8.8-.9m4.5-.6c-.8 0-1.3.5-1.3 1.3v2.3h2.3v-2.1h-1.1c0-.5.3-.8.8-.9" fill="currentColor" stroke="none" />
-    </svg>
-  </button>
-
-  <button
-    id="queueToggleBtn"
-    class="w-10 h-10 rounded-xl flex items-center justify-center text-white/60 hover:text-white transition"
-    title="Search & Playlists (Q)"
-  >
-    <i class="ri-search-line text-2xl"></i>
-  </button>
-
-  <button
-    id="continuePlayingBtn"
-    class="w-10 h-10 rounded-xl flex items-center justify-center text-white/60 hover:text-white transition"
-    title="Continue Playing"
-  >
-    <i class="ri-list-check text-2xl"></i>
-  </button>
-</div>
-
-      </section>
-
-      <!-- Split Lyrics Panel -->
-      <section
-        id="lyricsPanel"
-        class="hidden fixed inset-x-0 bottom-0 top-12 bg-[#141416]/95 backdrop-blur-2xl px-6 pt-4 pb-24 z-30 lg:static lg:inset-auto lg:bg-transparent lg:backdrop-blur-none lg:p-0 lg:z-auto w-full lg:max-w-lg lg:h-[65vh] overflow-y-auto lyrics-scroll space-y-5"
-      >
-      <!-- Apple Music Style Continue Playing Queue Panel -->
-
-
-        <div class="flex items-center justify-between lg:hidden mb-2">
-          <span
-            class="text-xs font-semibold uppercase tracking-wider text-white/50"
-            >Lyrics</span
+        <!-- Bottom Tab Pill + Search Circle -->
+        <div
+          id="iosDockNavRow"
+          class="am-dock-nav-row flex items-center gap-2.5 w-full"
+        >
+          <div
+            id="iosDockTabsPill"
+            class="am-dock-tabs pointer-events-auto flex-1 h-[54px] rounded-full am-liquid-glass grid grid-cols-4 items-center px-2"
           >
+            <button
+              type="button"
+              data-home-tab="home"
+              class="flex flex-col items-center justify-center text-[#fa2d48] active:scale-95 transition"
+            >
+              <i class="ri-home-5-fill text-[20px] leading-none"></i>
+              <span class="text-[10px] font-semibold mt-0.5">Home</span>
+            </button>
+            <button
+              type="button"
+              data-home-tab="new"
+              class="flex flex-col items-center justify-center text-black/70 hover:text-black active:scale-95 transition"
+            >
+              <i class="ri-apps-2-fill text-[20px] leading-none"></i>
+              <span class="text-[10px] font-medium mt-0.5">New</span>
+            </button>
+            <button
+              type="button"
+              data-home-tab="radio"
+              class="flex flex-col items-center justify-center text-black/70 hover:text-black active:scale-95 transition"
+            >
+              <i class="ri-broadcast-line text-[20px] leading-none"></i>
+              <span class="text-[10px] font-medium mt-0.5">Radio</span>
+            </button>
+            <button
+              type="button"
+              data-home-tab="library"
+              class="flex flex-col items-center justify-center text-black/70 hover:text-black active:scale-95 transition"
+            >
+              <i class="ri-music-2-fill text-[20px] leading-none"></i>
+              <span class="text-[10px] font-medium mt-0.5">Library</span>
+            </button>
+          </div>
+
           <button
-            id="closeLyricsMobileBtn"
-            class="w-7 h-7 rounded-full bg-white/10 text-white/70 flex items-center justify-center"
+            id="iosDockSearchBtn"
+            type="button"
+            class="pointer-events-auto w-[54px] h-[54px] rounded-full am-liquid-glass flex items-center justify-center text-black shrink-0 active:scale-95 transition"
+            title="Search Online"
           >
-            <i class="ri-close-line text-base"></i>
+            <i class="ri-search-line text-[22px]"></i>
           </button>
         </div>
-        <div id="lyricsContainer" class="space-y-5 py-4 lg:py-6"></div>
-        <p
-          id="writtenByText"
-          class="text-xs font-medium text-white/45 pt-4 pb-10"
-        ></p>
-      </section>
-      <section
-  id="continuePlayingPanel"
-  class="hidden fixed inset-x-0 bottom-0 top-12 bg-[#141416]/95 backdrop-blur-2xl px-6 pt-4 pb-24 z-30 lg:static lg:inset-auto lg:bg-transparent lg:backdrop-blur-none lg:p-0 lg:z-auto w-full lg:max-w-lg lg:h-[65vh] flex flex-col"
->
-  <!-- Mobile Header -->
-  <div class="flex items-center justify-between lg:hidden mb-3 shrink-0">
-    <span class="text-xs font-semibold uppercase tracking-wider text-white/50">Up Next</span>
-    <button
-      id="closeContinuePlayingBtn"
-      class="w-7 h-7 rounded-full bg-white/10 text-white/70 flex items-center justify-center"
-    >
-      <i class="ri-close-line text-base"></i>
-    </button>
-  </div>
-
-  <!-- Shuffle / Repeat / Autoplay Pill Row -->
-  <div class="grid grid-cols-3 gap-2.5 mb-5 shrink-0">
-    <button
-      id="shuffleBtn"
-      class="h-10 rounded-full bg-white/10 text-white/60 hover:bg-white/20 flex items-center justify-center transition"
-      title="Shuffle: Off"
-    >
-      <i class="ri-shuffle-line text-xl"></i>
-    </button>
-
-    <button
-      id="repeatBtn"
-      class="h-10 rounded-full bg-white/10 text-white/60 hover:bg-white/20 flex items-center justify-center transition"
-      title="Repeat: All"
-    >
-      <i id="repeatIcon" class="ri-repeat-line text-xl"></i>
-    </button>
-
-    <button
-      id="autoplayPillBtn"
-      class="h-10 rounded-full bg-white/85 text-black hover:bg-white flex items-center justify-center transition"
-      title="Autoplay: On"
-    >
-      <i class="ri-infinity-line text-xl"></i>
-    </button>
-  </div>
-
-  <!-- Heading -->
-  <div class="mb-3 shrink-0">
-    <h2 class="text-lg font-bold text-white leading-tight">Continue Playing</h2>
-    <p id="continuePlayingSub" class="text-xs text-white/55 mt-0.5">
-      AutoPlaying similar music
-    </p>
-  </div>
-
-  <!-- 10+ Next Tracks List -->
-  <div
-    id="continuePlayingList"
-    class="flex-1 min-h-0 overflow-y-auto lyrics-scroll space-y-2 pr-1"
-  ></div>
-</section>
-    </main>
+      </div>
+    </div>
 
     <!-- Hidden File Input for Local MP3s -->
     <input
@@ -424,7 +736,7 @@ body {
     <!-- UP NEXT QUEUE & LIVE SEARCH DRAWER -->
     <aside
       id="queueDrawer"
-      class="fixed left-4 right-4 sm:left-auto sm:right-6 bottom-16 sm:w-80 bg-[#1e1e22]/95 border border-white/15 backdrop-blur-2xl rounded-2xl p-4 shadow-[0_20px_50px_rgba(0,0,0,0.8)] translate-y-4 opacity-0 pointer-events-none transition-all duration-300 z-40"
+      class="fixed left-4 right-4 sm:left-auto sm:right-6 bottom-16 sm:w-80 bg-[#1e1e22]/95 border border-white/15 backdrop-blur-2xl rounded-2xl p-4 shadow-[0_20px_50px_rgba(0,0,0,0.8)] translate-y-4 opacity-0 pointer-events-none transition-all duration-300 z-[95]"
     >
       <div class="flex items-center justify-between mb-3">
         <div
