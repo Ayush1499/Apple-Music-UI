@@ -6005,3 +6005,154 @@ async function queueSimilarTracksForAutoplay(currentSong) {
   });
   contextMenu.appendChild(btn);
 })();
+// =========================================================
+// APPLE MUSIC STYLE CONTINUE PLAYING PANEL (10+ UPCOMING)
+// =========================================================
+(function initContinuePlayingPanel() {
+  const panel = document.getElementById("continuePlayingPanel");
+  const openBtn = document.getElementById("continuePlayingBtn");
+  const closeBtn = document.getElementById("closeContinuePlayingBtn");
+  const listEl = document.getElementById("continuePlayingList");
+  const subEl = document.getElementById("continuePlayingSub");
+  const autoplayPill = document.getElementById("autoplayPillBtn");
+
+  if (!panel || !openBtn || !listEl) return;
+
+  let isContinueOpen = false;
+
+  function syncAutoplayPillUI() {
+    if (!autoplayPill) return;
+    const on = Boolean(amAutoplay.enabled);
+    autoplayPill.classList.toggle("bg-white/85", on);
+    autoplayPill.classList.toggle("text-black", on);
+    autoplayPill.classList.toggle("bg-white/10", !on);
+    autoplayPill.classList.toggle("text-white/60", !on);
+    autoplayPill.title = `Autoplay: ${on ? "On" : "Off"}`;
+    if (subEl) {
+      subEl.textContent = on
+        ? "AutoPlaying similar music"
+        : "Playing from your queue";
+    }
+
+    // 3-dot menu button bhi sync rakho
+    const menuBtn = document.getElementById("ctxAutoplayBtn");
+    if (menuBtn) {
+      menuBtn.innerHTML = `<i class="ri-infinity-line text-sm text-rose-400"></i><span>Autoplay (∞): ${on ? "On" : "Off"}</span>`;
+    }
+  }
+
+  function renderContinuePlayingList() {
+    if (!Array.isArray(songs) || songs.length === 0) {
+      listEl.innerHTML = `<p class="text-xs text-white/40 text-center py-6">No upcoming tracks</p>`;
+      return;
+    }
+
+    const upcoming = [];
+    for (let i = currentIdx + 1; i < songs.length && upcoming.length < 15; i++) {
+      upcoming.push({ song: songs[i], idx: i });
+    }
+
+    if (upcoming.length === 0) {
+      listEl.innerHTML = `<p class="text-xs text-white/40 text-center py-6">${
+        amAutoplay.enabled ? "Loading similar songs..." : "Queue is empty"
+      }</p>`;
+      return;
+    }
+
+    listEl.innerHTML = upcoming
+      .map(
+        ({ song, idx }) => `
+        <div
+          onclick="playFromQueue(${idx})"
+          class="flex items-center gap-3 p-1.5 rounded-xl hover:bg-white/[0.08] cursor-pointer transition"
+        >
+          <img
+            src="${song.cover || "./Apple_music_logo.webp"}"
+            alt="${song.title}"
+            class="w-11 h-11 rounded-lg object-cover shrink-0 ring-1 ring-white/10"
+          />
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-semibold text-white truncate">${song.title}</p>
+            <p class="text-xs text-white/55 truncate">${song.artist}</p>
+          </div>
+          <i class="ri-equal-line text-lg text-white/35 shrink-0"></i>
+        </div>
+      `,
+      )
+      .join("");
+  }
+
+  async function ensureAtLeastTenUpcoming() {
+    if (!amAutoplay.enabled || !songs[currentIdx]) return;
+    let remaining = Math.max(0, songs.length - 1 - currentIdx);
+    let tries = 0;
+
+    if (remaining < 10) {
+      renderContinuePlayingList();
+    }
+
+    while (remaining < 10 && tries < 3 && amAutoplay.enabled) {
+      tries++;
+      const added = await queueSimilarTracksForAutoplay(songs[currentIdx]);
+      if (!added) break;
+      remaining = Math.max(0, songs.length - 1 - currentIdx);
+    }
+
+    renderContinuePlayingList();
+  }
+
+  function toggleContinuePanel(forceState) {
+    isContinueOpen =
+      typeof forceState === "boolean" ? forceState : !isContinueOpen;
+
+    if (isContinueOpen && typeof toggleLyricsPanel === "function") {
+      toggleLyricsPanel(false);
+    }
+
+    panel.classList.toggle("hidden", !isContinueOpen);
+    openBtn.classList.toggle("bg-white/20", isContinueOpen);
+    openBtn.classList.toggle("text-white", isContinueOpen);
+    openBtn.classList.toggle("text-white/60", !isContinueOpen);
+
+    if (isContinueOpen) {
+      syncAutoplayPillUI();
+      renderContinuePlayingList();
+      ensureAtLeastTenUpcoming();
+    }
+  }
+
+  openBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleContinuePanel();
+  });
+
+  closeBtn?.addEventListener("click", () => toggleContinuePanel(false));
+
+  // Lyrics open hone par Continue Playing close karo
+  lyricsToggleBtn?.addEventListener("click", () => {
+    if (isContinueOpen) toggleContinuePanel(false);
+  });
+
+  autoplayPill?.addEventListener("click", () => {
+    amAutoplay.enabled = !amAutoplay.enabled;
+    syncAutoplayPillUI();
+    showToast(`Autoplay: ${amAutoplay.enabled ? "On" : "Off"}`);
+    if (amAutoplay.enabled) {
+      ensureAtLeastTenUpcoming();
+    } else {
+      renderContinuePlayingList();
+    }
+  });
+
+  // Track change hone par Continue Playing list auto-refresh ho
+  const _origRenderQueue = window.renderQueue;
+  if (typeof renderQueue === "function") {
+    const _baseRender = renderQueue;
+    window.renderQueue = function (...args) {
+      _baseRender(...args);
+      if (isContinueOpen) renderContinuePlayingList();
+    };
+  }
+
+  syncAutoplayPillUI();
+})();
