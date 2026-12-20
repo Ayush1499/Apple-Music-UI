@@ -1097,7 +1097,7 @@ function getNextSongIndex(isAutoEnded = false) {
   return repeatMode === "all" ? 0 : -1;
 }
 
-function playNextSong(isAutoEnded = false) {
+async function playNextSong(isAutoEnded = false) {
   if (isAutoEnded && sleepMode === "end_of_track") {
     pausePlayback();
     updateTimeline(0, songs[currentIdx].duration);
@@ -1107,7 +1107,20 @@ function playNextSong(isAutoEnded = false) {
     return;
   }
 
-  const nextIndex = getNextSongIndex(isAutoEnded);
+  let nextIndex = getNextSongIndex(isAutoEnded);
+
+  // Agar queue ke end par aa gaye hain (ya Repeat Off hai), toh Apple Music Infinity Autoplay chalao
+  const isAtEndOfQueue =
+    nextIndex === -1 || (repeatMode === "all" && currentIdx === songs.length - 1);
+
+  if (isAtEndOfQueue && amAutoplay.enabled && songs[currentIdx]) {
+    showToast("Finding similar tracks...");
+    const addedCount = await queueSimilarTracksForAutoplay(songs[currentIdx]);
+    if (addedCount > 0) {
+      nextIndex = currentIdx + 1;
+    }
+  }
+
   if (nextIndex === -1) {
     pausePlayback();
     updateTimeline(0, songs[currentIdx].duration);
@@ -1115,6 +1128,7 @@ function playNextSong(isAutoEnded = false) {
   }
   loadSong(nextIndex, true);
 }
+
 
 playPauseBtn.addEventListener("click", () => {
   if (isPlaying) {
@@ -1250,7 +1264,6 @@ function extractYouTubeId(input) {
 }
 
 const JIOSAAVN_MIRRORS = [
-  "https://saavn.dev/api/search/songs",
   "https://jiosaavn-api-privatecvc2.vercel.app/search/songs",
   "https://saavn.sumit.co/api/search/songs",
 ];
@@ -1262,14 +1275,14 @@ function decodeHtmlEntities(str = "") {
     .replace(/&amp;/g, "&");
 }
 
-async function fetchJioSaavnSongs(query) {
+async function fetchJioSaavnSongs(query, page = 1) {
   for (const baseUrl of JIOSAAVN_MIRRORS) {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 5000);
 
       const res = await fetch(
-        `${baseUrl}?query=${encodeURIComponent(query)}&limit=15`,
+        `${baseUrl}?query=${encodeURIComponent(query)}&page=${page}&limit=15`,
         { signal: controller.signal },
       );
       clearTimeout(timeoutId);
@@ -1277,7 +1290,6 @@ async function fetchJioSaavnSongs(query) {
       if (!res.ok) continue;
       const json = await res.json();
 
-      // Different mirrors return results in slightly different shapes
       const rawList = json?.data?.results || json?.results || json?.data || [];
       if (!Array.isArray(rawList) || rawList.length === 0) continue;
 
@@ -1310,19 +1322,40 @@ async function fetchJioSaavnSongs(query) {
           const title = decodeHtmlEntities(
             item.name || item.title || "Unknown",
           );
-          const artist = decodeHtmlEntities(
-            item.artists?.primary?.map((a) => a.name).join(", ") ||
-              item.primaryArtists ||
-              item.subtitle ||
-              "JioSaavn Stream",
+          const primaryList = Array.isArray(item.artists?.primary)
+            ? item.artists.primary.map((a) => decodeHtmlEntities(a.name))
+            : String(item.primaryArtists || item.subtitle || "")
+                .split(",")
+                .map((a) => decodeHtmlEntities(a).trim())
+                .filter(Boolean);
+          const featuredList = Array.isArray(item.artists?.featured)
+            ? item.artists.featured.map((a) => decodeHtmlEntities(a.name))
+            : [];
+          const allArtists = Array.from(
+            new Set([...primaryList, ...featuredList].filter(Boolean)),
           );
+
+          const artist = allArtists.join(", ") || "JioSaavn Stream";
           const album = decodeHtmlEntities(
             item.album?.name || item.album || "Single",
           );
+          const playCount =
+            Number(
+              String(item.playCount || item.play_count || 0).replace(/,/g, ""),
+            ) || 0;
+          const year = Number(item.year) || 0;
+          const label = decodeHtmlEntities(item.label || "").trim();
 
           return {
+            id: item.id || "",
             title,
             artist,
+            allArtists,
+            album,
+            label,
+            year,
+            playCount,
+            language: String(item.language || "").toLowerCase().trim(),
             writtenBy: `Album: ${album} (JioSaavn Full Stream)`,
             duration: Number(item.duration) || 210,
             cover: coverUrl,
@@ -1347,6 +1380,7 @@ async function fetchJioSaavnSongs(query) {
   }
   return [];
 }
+
 
 async function fetchYouTubeVideos(query) {
   const ytUrl = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=12&q=${encodeURIComponent(
@@ -1496,7 +1530,26 @@ async function searchItunesFallback(cleanTerm) {
 }
 
 function renderOnlineResultsList(results) {
-  queueList.innerHTML = results
+  const seenSearchKeys = new Set();
+  const dedupedResults = (results || []).filter((song) => {
+    const key =
+      typeof normalizeSongKey === "function"
+        ? normalizeSongKey(song.title, song.artist)
+        : `${(song.title || "").toLowerCase().trim()}__${(song.artist || "").toLowerCase().trim()}`;
+    if (!key || seenSearchKeys.has(key)) return false;
+    seenSearchKeys.add(key);
+    return true;
+  });
+
+  // Filtered list ko global array se sync karo taaki idx hamesha exact track ko point kare
+  onlineSearchResults = dedupedResults;
+
+  if (onlineSearchResults.length === 0) {
+    queueList.innerHTML = `<p class="text-xs text-white/40 text-center py-6">No matching tracks found</p>`;
+    return;
+  }
+
+  queueList.innerHTML = onlineSearchResults
     .map(
       (song, idx) => `
       <div class="w-full flex items-center gap-2 p-2 rounded-xl hover:bg-white/[0.08] text-white/80 transition">
@@ -1543,6 +1596,7 @@ function renderOnlineResultsList(results) {
     .join("");
 }
 
+
 window.playOnlineTrack = function (resultIndex, mode = "now", isRetry = false) {
   const selected = onlineSearchResults[resultIndex];
   if (!selected) return;
@@ -1552,11 +1606,20 @@ window.playOnlineTrack = function (resultIndex, mode = "now", isRetry = false) {
   }
   activeOnlineResultIdx = resultIndex;
 
-  let existingIndex = songs.findIndex((s) =>
-    selected.ytVideoId
-      ? s.ytVideoId === selected.ytVideoId
-      : s.title === selected.title && s.audio === selected.audio,
-  );
+const selectedKey =
+  typeof normalizeSongKey === "function"
+    ? normalizeSongKey(selected.title, selected.artist)
+    : `${(selected.title || "").toLowerCase().trim()}__${(selected.artist || "").toLowerCase().trim()}`;
+
+let existingIndex = songs.findIndex((s) => {
+  if (selected.ytVideoId) return s.ytVideoId === selected.ytVideoId;
+  const sKey =
+    typeof normalizeSongKey === "function"
+      ? normalizeSongKey(s.title, s.artist)
+      : `${(s.title || "").toLowerCase().trim()}__${(s.artist || "").toLowerCase().trim()}`;
+  return sKey === selectedKey || (s.title === selected.title && s.audio === selected.audio);
+});
+
 
   const trackObj = { ...selected, isSavedOnline: true };
 
@@ -1581,6 +1644,7 @@ window.playOnlineTrack = function (resultIndex, mode = "now", isRetry = false) {
   }
 
   if (mode === "now") {
+    resetStationIfArtistChanged(selected);
     loadSong(existingIndex, true);
   } else {
     showToast(`"${selected.title}" queue mein add ho gaya`);
@@ -5622,3 +5686,355 @@ document.addEventListener(
   }, 200);
 })();
 
+// =========================================================
+// SMART AUTOPLAY (Real Song Graph + Cached & Lightweight)
+// =========================================================
+const amAutoplay = {
+  enabled: true,
+  playedKeys: new Set(),
+  isFetching: false,
+};
+
+
+
+function canonicalTitle(title = "") {
+  return String(title)
+    .toLowerCase()
+    .replace(/\(.*?\)|\[.*?\]/g, " ")
+    .replace(/\b(remix|extended|version|edit|rework|slowed|reverb|lofi)\b/gi, " ")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function canonicalPrimaryArtist(artist = "") {
+  return String(artist)
+    .toLowerCase()
+    .split(/,|&|feat\.|ft\.|—|-/i)[0]
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeSongKey(title, artist) {
+  return `${canonicalTitle(title)}__${canonicalPrimaryArtist(artist)}`;
+}
+
+const AUTOPLAY_BLOCK_WORDS = [
+  "bhakti",
+  "desh bhakti",
+  "bhajan",
+  "aarti",
+  "chalisa",
+  "mantra",
+  "kirtan",
+  "devotional",
+  "patriotic",
+  "mahadev",
+  "bhole",
+  "hanuman",
+  "khatu",
+  "shyam",
+  "thakur",
+  "hindu",
+  "rajput",
+  "brahman",
+  "yadav",
+  "gujjar",
+  "jaat vs",
+  "status",
+  "karaoke",
+  "instrumental",
+  "dj remix",
+  "nonstop",
+];
+
+function isOffTrackSong(track) {
+  const hay = `${track?.title || ""} ${track?.artist || ""} ${track?.writtenBy || ""}`.toLowerCase();
+  return AUTOPLAY_BLOCK_WORDS.some((w) => hay.includes(w));
+}
+
+function extractArtistsFromSong(song) {
+  if (!song) return [];
+  const raw =
+    Array.isArray(song.allArtists) && song.allArtists.length > 0
+      ? song.allArtists
+      : String(song.artist || "").split(/,|&|feat\.|ft\.|—/i);
+
+  return Array.from(
+    new Set(
+      raw
+        .map((a) => canonicalPrimaryArtist(a))
+        .filter(
+          (a) =>
+            a &&
+            a.length >= 2 &&
+            !["unknown", "local audio file", "youtube full stream", "jiosaavn stream"].includes(a),
+        ),
+    ),
+  );
+}
+
+function trackCreditsArtist(track, targetArtistNorm) {
+  if (!targetArtistNorm) return false;
+  const trackArtists = extractArtistsFromSong(track);
+  return trackArtists.some(
+    (a) => a === targetArtistNorm || a.includes(targetArtistNorm) || targetArtistNorm.includes(a),
+  );
+}
+
+function scoreNativeCandidate(track, seed) {
+  let score = 0;
+
+  // 1. Real popularity (log scale taaki mega-hits aur spam ka difference clean rahe)
+  const plays = Number(track.playCount) || 0;
+  if (plays > 0) {
+    score += Math.log10(plays + 1) * 8;
+  }
+
+  // 2. Era match (same release period ke tracks prefer honge)
+  if (seed.year && track.year) {
+    const diff = Math.abs(track.year - seed.year);
+    if (diff <= 3) score += 8;
+    else if (diff <= 6) score += 3;
+    else if (diff > 12) score -= 8;
+  }
+
+  // 3. Same Record Label bonus (mainstream scene continuity)
+  if (
+    seed.label &&
+    track.label &&
+    track.label.toLowerCase() === seed.label.toLowerCase()
+  ) {
+    score += 6;
+  }
+
+  // 4. Co-artist overlap bonus
+  const trackArtists = extractArtistsFromSong(track);
+  if (seed.artist && trackArtists.includes(seed.artist)) {
+    score += 5;
+  }
+
+  return score;
+}
+
+function cleanLabelName(label = "") {
+  return String(label)
+    .replace(/©|\(c\)|\(p\)|℗/gi, " ")
+    .replace(/\b(19|20)\d{2}\b/g, " ")
+    .replace(/\b(pvt\.?|ltd\.?|private|limited|llp|inc\.?|records?)\b/gi, " ")
+    .replace(/[^a-z0-9\s]/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function buildPivotQueries(seed) {
+  const lang = seed.lang || "hindi";
+  const baseYear = seed.year || new Date().getFullYear();
+  const cleanLabel = cleanLabelName(seed.label);
+  const list = [];
+
+  if (cleanLabel && cleanLabel.length >= 3) {
+    list.push(`${cleanLabel} ${lang}`.trim());
+  }
+  list.push(`${baseYear} ${lang}`);
+  list.push(`${baseYear - 1} ${lang}`);
+  list.push(`${baseYear - 2} ${lang}`);
+  list.push(`top ${lang} songs`);
+  list.push(`latest ${lang} songs`);
+  list.push(`best ${lang} hits`);
+  list.push(`${baseYear - 3} ${lang}`);
+
+  return Array.from(new Set(list));
+}
+
+function resetStationIfArtistChanged(song) {
+  if (!song) return;
+  const artists = extractArtistsFromSong(song);
+  amAutoplay.seed = {
+    artist: artists[0] || "",
+    lang: String(song.language || "").toLowerCase().trim(),
+    year: Number(song.year) || 0,
+    label: String(song.label || "").trim(),
+    album:
+      song.album && song.album.toLowerCase() !== "single"
+        ? song.album.trim()
+        : "",
+  };
+  amAutoplay.artistQueue = [...artists];
+  amAutoplay.visitedArtists = new Set();
+  amAutoplay.albumChecked = false;
+  amAutoplay.pivotQueries = buildPivotQueries(amAutoplay.seed);
+  amAutoplay.pivotIdx = 0;
+  amAutoplay.pivotPage = 1;
+}
+
+async function queueSimilarTracksForAutoplay(currentSong) {
+  if (!amAutoplay.enabled || !currentSong) return 0;
+  if (amAutoplay.isFetching) {
+    showToast("Loading next tracks...");
+    return 0;
+  }
+  amAutoplay.isFetching = true;
+
+  try {
+    songs.forEach((s) => {
+      amAutoplay.playedKeys.add(normalizeSongKey(s.title, s.artist));
+    });
+
+    if (!amAutoplay.seed || !amAutoplay.artistQueue) {
+      resetStationIfArtistChanged(currentSong);
+    }
+
+    const seed = amAutoplay.seed;
+    const existingKeys = new Set(
+      songs.map((s) => normalizeSongKey(s.title, s.artist)),
+    );
+    const existingTitles = new Set(
+      songs.map((s) => canonicalTitle(s.title)).filter(Boolean),
+    );
+
+    const candidatePool = [];
+
+    const addValidCandidates = (results, requiredArtist = "") => {
+      let addedHere = 0;
+      for (const track of results) {
+        const trackLang = String(track.language || "").toLowerCase().trim();
+        if (seed.lang && trackLang && trackLang !== seed.lang) continue;
+
+        if (requiredArtist && !trackCreditsArtist(track, requiredArtist)) {
+          continue;
+        }
+
+        const key = normalizeSongKey(track.title, track.artist);
+        const titleOnly = canonicalTitle(track.title);
+        if (!key || amAutoplay.playedKeys.has(key) || existingKeys.has(key)) {
+          continue;
+        }
+        if (titleOnly && existingTitles.has(titleOnly)) continue;
+
+        existingKeys.add(key);
+        if (titleOnly) existingTitles.add(titleOnly);
+        candidatePool.push(track);
+        addedHere++;
+      }
+      return addedHere;
+    };
+
+    // Tier 1: Same Album / Soundtrack (ek baar)
+    if (seed.album && !amAutoplay.albumChecked) {
+      amAutoplay.albumChecked = true;
+      const albumTracks = await fetchJioSaavnSongs(seed.album, 1);
+      addValidCandidates(albumTracks);
+    }
+
+    // Tier 2: Co-Artist Graph Traversal (max 2 hops per batch)
+    let hops = 0;
+    while (
+      candidatePool.length < 10 &&
+      amAutoplay.artistQueue.length > 0 &&
+      hops < 2
+    ) {
+      const nextArtist = amAutoplay.artistQueue.shift();
+      if (!nextArtist || amAutoplay.visitedArtists.has(nextArtist)) continue;
+      amAutoplay.visitedArtists.add(nextArtist);
+      hops++;
+
+      const results = await fetchJioSaavnSongs(nextArtist, 1);
+      addValidCandidates(results, nextArtist);
+    }
+
+    // Tier 3: Rotating Era / Label / Same-Language Popularity Pivot (max 3 attempts so kabhi 0 na aaye)
+    if (!Array.isArray(amAutoplay.pivotQueries) || amAutoplay.pivotQueries.length === 0) {
+      amAutoplay.pivotQueries = buildPivotQueries(seed);
+      amAutoplay.pivotIdx = 0;
+      amAutoplay.pivotPage = 1;
+    }
+
+    let pivotTries = 0;
+    while (candidatePool.length < 4 && pivotTries < 3) {
+      const q =
+        amAutoplay.pivotQueries[
+          amAutoplay.pivotIdx % amAutoplay.pivotQueries.length
+        ];
+      const page = amAutoplay.pivotPage || 1;
+      pivotTries++;
+
+      const pivotResults = await fetchJioSaavnSongs(q, page);
+      const added = addValidCandidates(pivotResults);
+
+      // Agar is page se kam fresh tracks mile toh agle pivot query par shift ho jao
+      if (added < 3 || page >= 4) {
+        amAutoplay.pivotIdx++;
+        if (amAutoplay.pivotIdx >= amAutoplay.pivotQueries.length) {
+          amAutoplay.pivotIdx = 0;
+          amAutoplay.pivotPage = (amAutoplay.pivotPage || 1) + 1;
+          if (amAutoplay.pivotPage > 8) amAutoplay.pivotPage = 1;
+        } else {
+          amAutoplay.pivotPage = 1;
+        }
+      } else {
+        amAutoplay.pivotPage = page + 1;
+      }
+    }
+
+    if (candidatePool.length === 0) return 0;
+
+    // Soft popularity preference: high-playcount tracks top par, low-quality uploads neeche
+    const picks = candidatePool
+      .sort(
+        (a, b) =>
+          scoreNativeCandidate(b, seed) - scoreNativeCandidate(a, seed),
+      )
+      .slice(0, 6);
+
+    picks.forEach((track) => {
+      extractArtistsFromSong(track).forEach((coArtist) => {
+        if (
+          !amAutoplay.visitedArtists.has(coArtist) &&
+          !amAutoplay.artistQueue.includes(coArtist) &&
+          amAutoplay.artistQueue.length < 30
+        ) {
+          amAutoplay.artistQueue.push(coArtist);
+        }
+      });
+
+      amAutoplay.playedKeys.add(normalizeSongKey(track.title, track.artist));
+      songs.push({ ...track, isSavedOnline: true });
+    });
+
+    persistOnlineTracks();
+    if (isQueueOpen && queueFilterMode !== "online") {
+      renderQueue(queueSearchInput?.value || "");
+    }
+    showToast(`Autoplay: +${picks.length} tracks`);
+    return picks.length;
+  } catch (err) {
+    console.warn("Autoplay failed:", err);
+    return 0;
+  } finally {
+    amAutoplay.isFetching = false;
+  }
+}
+
+
+
+
+
+// 3-dot menu mein Autoplay (∞) On/Off toggle button
+(function initAutoplayToggleBtn() {
+  if (!contextMenu || document.getElementById("ctxAutoplayBtn")) return;
+  const btn = document.createElement("button");
+  btn.id = "ctxAutoplayBtn";
+  btn.type = "button";
+  btn.className =
+    "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:text-white hover:bg-white/10 transition text-left";
+  btn.innerHTML = `<i class="ri-infinity-line text-sm text-rose-400"></i><span>Autoplay (∞): On</span>`;
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    amAutoplay.enabled = !amAutoplay.enabled;
+    btn.innerHTML = `<i class="ri-infinity-line text-sm text-rose-400"></i><span>Autoplay (∞): ${amAutoplay.enabled ? "On" : "Off"}</span>`;
+    showToast(`Smart Autoplay: ${amAutoplay.enabled ? "On" : "Off"}`);
+  });
+  contextMenu.appendChild(btn);
+})();
