@@ -27,6 +27,14 @@
 // =========================================================
 const YOUTUBE_API_KEY = "AIzaSyBw2Ovubm_ZVrcLBbi9feIOqRBnlignxd0"; // <-- Apni Google Cloud YouTube Data API v3 key yahan paste karo (blank chhodne par YouTube URLs paste karke ya iTunes fallback chalega)
 
+const AUDIO_CORS_PROXY = "https://am-audio-proxy.ayushtripathi1499.workers.dev/?url=";
+
+function getProxiedAudioUrl(rawUrl = "") {
+  const url = String(rawUrl || "");
+  if (!AUDIO_CORS_PROXY || !/^https?:\/\//i.test(url)) return url;
+  return `${AUDIO_CORS_PROXY}${encodeURIComponent(url)}`;
+}
+
 // =========================================================
 // DEFAULT PLAYLIST DATA
 // =========================================================
@@ -52,70 +60,6 @@ const songs = [
       { time: 118, text: "Waves of silver echo where the current flows" },
       { time: 142, text: "No need to rush tomorrow, let the moment stay" },
       { time: 168, text: "Underneath the neon till the break of day" },
-    ],
-  },
-  {
-    title: "Crimson Horizon",
-    artist: "Velvet Echo — Nocturne EP",
-    writtenBy: "Written By: Nocturne EP",
-    duration: 215,
-    cover:
-      "https://images.unsplash.com/photo-1557672172-298e090bd0f1?q=80&w=600&auto=format&fit=crop",
-    fallbackColors: ["rgba(210, 55, 70, 0.45)", "rgba(45, 80, 130, 0.4)"],
-    audio: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3",
-    lyrics: [
-      { time: 12, text: "Walking through the embers of a fading dream" },
-      { time: 36, text: "Reflections on the water in a crimson stream" },
-      { time: 64, text: "Every single heartbeat finding its own sound" },
-      { time: 98, text: "Floating above the gravity that held us down" },
-    ],
-  },
-  {
-    title: "Love Dose",
-    artist: "Yo Yo Honey Singh",
-    writtenBy: "Written By: Yo Yo Honey Singh",
-    duration: 293,
-    cover: "./love_dose.webp",
-    fallbackColors: ["rgba(210, 55, 70, 0.45)", "rgba(45, 80, 130, 0.4)"],
-    audio:
-      "https://cdnsongs.com/mrisky/data3/Punjabi_Single/201511/Love_Dose_Extended/128/Love_Dose_Extended.mp3",
-    lyrics: [
-      { time: 12, text: "Walking through the embers of a fading dream" },
-      { time: 36, text: "Reflections on the water in a crimson stream" },
-      { time: 64, text: "Every single heartbeat finding its own sound" },
-      { time: 98, text: "Floating above the gravity that held us down" },
-    ],
-  },
-  {
-    title: "Party With The Bhoothnath",
-    artist: "Yo Yo Honey Singh",
-    writtenBy: "Written By: Yo Yo Honey Singh",
-    duration: 276,
-    cover: "./party_with_bhoothnath.jpg",
-    fallbackColors: ["rgba(210, 55, 70, 0.45)", "rgba(45, 80, 130, 0.4)"],
-    audio:
-      "https://cdnsongs.com/mrisky/data3/Punjabi_Single/201511/Party_With_The_Bhoothnath/128/Party_With_The_Bhoothnath.mp3",
-    lyrics: [
-      { time: 12, text: "Walking through the embers of a fading dream" },
-      { time: 36, text: "Reflections on the water in a crimson stream" },
-      { time: 64, text: "Every single heartbeat finding its own sound" },
-      { time: 98, text: "Floating above the gravity that held us down" },
-    ],
-  },
-  {
-    title: "Paris Ka Trip",
-    artist: "Yo Yo Honey Singh",
-    writtenBy: "Written By: Yo Yo Honey Singh",
-    duration: 196,
-    cover: "./Paris-Ka-Trip.webp",
-    fallbackColors: ["rgba(210, 55, 70, 0.45)", "rgba(45, 80, 130, 0.4)"],
-    audio:
-      "https://cdnsongs.com/music/data/Single_Track/202210/Paris_Ka_Trip/128/Paris_Ka_Trip_1.mp3",
-    lyrics: [
-      { time: 12, text: "Walking through the embers of a fading dream" },
-      { time: 36, text: "Reflections on the water in a crimson stream" },
-      { time: 64, text: "Every single heartbeat finding its own sound" },
-      { time: 98, text: "Floating above the gravity that held us down" },
     ],
   },
 ];
@@ -155,17 +99,17 @@ loadSavedOnlineTracks();
 const STORAGE_KEY = "apple_music_player_state_v2";
 const audio = new Audio();
 audio.preload = "metadata";
-
-audio.crossOrigin = "anonymous";
-
 audio.addEventListener("error", () => {
   if (audio.crossOrigin) {
-    const currentSrc = audio.src;
+    const fallbackSrc = audio.dataset.rawSrc || audio.src;
+    audio.dataset.retryingFallback = "1";
     audio.removeAttribute("crossOrigin");
-    audio.src = currentSrc;
+    audio.src = fallbackSrc;
     audio.play().catch(() => {});
   }
 });
+
+
 let ytPlayer = null;
 let isYtReady = false;
 let activeEngine = "html5"; // "html5" | "youtube"
@@ -570,6 +514,7 @@ analyserNode.connect(audioCtx.destination);
     freqDataArray = new Uint8Array(analyserNode.frequencyBinCount);
     isWebAudioConnected = true;
     applyEqPreset(EQ_PRESETS[currentEqIdx]);
+        window.__syncSpatialAudio?.();
   } catch {
     // Fallback if browser restricts Web Audio
   }
@@ -941,6 +886,16 @@ async function fetchAndRenderLyrics(song, songIndex) {
 }
 
 function loadSong(index, autoPlay = false) {
+  if (!Array.isArray(songs) || songs.length === 0) {
+    currentIdx = 0;
+    lastActiveLyricIdx = -1;
+    trackTitle.textContent = "Search a song to play";
+    trackArtist.textContent = "Online tab or Local MP3";
+    writtenByText.textContent = "";
+    setPlayPauseUI(false);
+    return;
+  }
+
   currentIdx = (index + songs.length) % songs.length;
   const song = songs[currentIdx];
   lastActiveLyricIdx = -1;
@@ -992,8 +947,21 @@ function loadSong(index, autoPlay = false) {
     }
   } else {
     activeEngine = "html5";
-    audio.crossOrigin = "anonymous";
-    audio.src = song.audio;
+    const rawUrl = String(song.audio || "");
+    audio.dataset.rawSrc = rawUrl;
+
+    const isBlob = rawUrl.startsWith("blob:");
+    const isSameOrigin = rawUrl.startsWith("./") || rawUrl.startsWith("/");
+    const canProxy = Boolean(AUDIO_CORS_PROXY) && /^https?:\/\//i.test(rawUrl);
+
+    if (isBlob || isSameOrigin || canProxy) {
+      audio.crossOrigin = "anonymous";
+      audio.src = canProxy ? getProxiedAudioUrl(rawUrl) : rawUrl;
+    } else {
+      audio.removeAttribute("crossOrigin");
+      audio.src = rawUrl;
+    }
+
     audio.currentTime = 0;
     audio.load();
     if (autoPlay) {
@@ -1003,6 +971,8 @@ function loadSong(index, autoPlay = false) {
     }
   }
 
+
+
   fetchAndRenderLyrics(song, currentIdx);
 
   updateTimeline(0, song.duration);
@@ -1010,6 +980,7 @@ function loadSong(index, autoPlay = false) {
   updateMediaSession(song);
   savePlayerState();
   applyPlaybackRate(SPEED_OPTIONS[currentSpeedIdx]);
+  window.__syncSpatialAudio?.();
   if (queueFilterMode !== "online") {
     renderQueue(queueSearchInput?.value || "");
   }
@@ -1030,6 +1001,10 @@ audio.addEventListener("loadedmetadata", () => {
 });
 
 audio.addEventListener("error", () => {
+  if (audio.dataset.retryingFallback === "1") {
+    delete audio.dataset.retryingFallback;
+    return;
+  }
   if (activeEngine === "html5") {
     setPlayPauseUI(false);
     showToast(
@@ -1037,6 +1012,7 @@ audio.addEventListener("error", () => {
     );
   }
 });
+
 
 function updateTimeline(currentSec, totalSec) {
   const duration =
@@ -1814,7 +1790,7 @@ function initExtraContextMenuControls() {
     const preset = EQ_PRESETS[currentEqIdx];
     applyEqPreset(preset);
     eqMenuBtn.innerHTML = `<i class="ri-equalizer-line text-sm text-emerald-400"></i><span>EQ: ${preset.name}</span>`;
-    if (audio.src?.startsWith("blob:")) {
+if (activeEngine === "html5" && audio.crossOrigin){
       showToast(`Equalizer: ${preset.name}`);
     } else {
       showToast(`EQ: ${preset.name} (Active on Local MP3s)`);
@@ -2099,11 +2075,13 @@ const restoredVol =
 syncVolumeUI(restoredVol);
 
 const initialIndex =
+  songs.length > 0 &&
   typeof savedState.lastSongIndex === "number" &&
   savedState.lastSongIndex >= 0 &&
   savedState.lastSongIndex < songs.length
     ? savedState.lastSongIndex
     : 0;
+
 
 loadSong(initialIndex, false);
 
@@ -3040,6 +3018,7 @@ initSwipeAndHaptics();
 // =========================================================
 (function initDolbySpatialEngine() {
   let isSpatialOn = false;
+  let desiredSpatialOn = false;
   let graphBuilt = false;
 
   let preTrimGain = null;
@@ -3148,12 +3127,33 @@ initSwipeAndHaptics();
     }
   }
 
-  function toggleSpatialAudio(enable) {
+function toggleSpatialAudio(enable, silent = false) {
+    desiredSpatialOn = enable;
+    const isLocalBlob =
+      typeof audio !== "undefined" &&
+      String(audio.src || "").startsWith("blob:");
+
+    // Local MP3 par Web Audio init nahi hua ho toh click par hi init kar do
+    const canUseDsp =
+      typeof audio !== "undefined" &&
+      activeEngine === "html5" &&
+      Boolean(audio.crossOrigin);
+
+    if (
+      canUseDsp &&
+      !isWebAudioConnected &&
+      typeof initWebAudioAnalyser === "function"
+    ) {
+      initWebAudioAnalyser();
+    }
+
     if (typeof audioCtx !== "undefined" && audioCtx?.state === "suspended") {
       audioCtx.resume().catch(() => {});
     }
-    const ready = buildAtmosGraph();
+
+    const ready = canUseDsp && buildAtmosGraph();
     isSpatialOn = enable && ready;
+
 
     if (ready) {
       const now = audioCtx.currentTime;
@@ -3164,15 +3164,14 @@ initSwipeAndHaptics();
       mudCut.gain.setTargetAtTime(isSpatialOn ? -2.0 : 0.0, now, 0.04);
       subPunch.gain.setTargetAtTime(isSpatialOn ? 2.8 : 0.0, now, 0.04);
       harshTamer.gain.setTargetAtTime(isSpatialOn ? -3.8 : 0.0, now, 0.04);
-      airLift.gain.setTargetAtTime(isSpatialOn ? 0.0 : 0.0, now, 0.04);
+      airLift.gain.setTargetAtTime(0.0, now, 0.04);
     }
 
     const btn = document.getElementById("ctxSpatialAtmosBtn");
     if (btn) {
-      btn.innerHTML = `<i class="ri-surround-sound-line text-sm text-cyan-400"></i><span>Spatial Audio (Atmos): ${isSpatialOn ? "On" : "Off"}</span>`;
+      btn.innerHTML = `<i class="ri-surround-sound-line text-sm text-cyan-400"></i><span>Spatial Audio (Atmos): ${desiredSpatialOn ? "On" : "Off"}</span>`;
     }
 
-    // Original Apple Music iOS style: GPU-composited smooth Web Animations API transition
     const dolbySvg = `<svg viewBox="0 0 24 14" class="inline-block w-3.5 h-2.5 mr-1 fill-current opacity-85" aria-hidden="true"><path d="M0 1h4.8C8.3 1 11 3.7 11 7s-2.7 6-6.2 6H0V1zm3.1 2.4v7.2h1.6c1.9 0 3.2-1.5 3.2-3.6S6.6 3.4 4.7 3.4H3.1zm20.9-2.4h-4.8C15.7 1 13 3.7 13 7s2.7 6 6.2 6H24V1zm-3.1 2.4v7.2h-1.6c-1.9 0-3.2-1.5-3.2-3.6s1.3-3.6 3.2-3.6h1.6z"/></svg>`;
 
     document.querySelectorAll("span, div, p").forEach((el) => {
@@ -3182,13 +3181,11 @@ initSwipeAndHaptics();
         if (!el.dataset.originalLosslessHtml) {
           el.dataset.originalLosslessHtml = el.innerHTML;
         }
-
         if (getComputedStyle(el).display === "inline") {
           el.style.display = "inline-flex";
           el.style.alignItems = "center";
           el.style.justifyContent = "center";
         }
-
         const nextHtml = isSpatialOn
           ? `${dolbySvg}<span class="normal-case tracking-normal font-medium">Dolby Atmos</span>`
           : el.dataset.originalLosslessHtml;
@@ -3197,7 +3194,6 @@ initSwipeAndHaptics();
         const inY = isSpatialOn ? "5px" : "-5px";
 
         if (el._badgeAnim) el._badgeAnim.cancel();
-
         el._badgeAnim = el.animate(
           [
             { opacity: 1, transform: "translateY(0px) scale(1)" },
@@ -3209,7 +3205,6 @@ initSwipeAndHaptics();
             fill: "forwards",
           },
         );
-
         el._badgeAnim.onfinish = () => {
           el.innerHTML = nextHtml;
           el._badgeAnim = el.animate(
@@ -3226,15 +3221,21 @@ initSwipeAndHaptics();
         };
       }
     });
-
-    if (typeof showToast === "function") {
-      showToast(
-        isSpatialOn
-          ? "Dolby Atmos Spatial Stage On"
-          : "Spatial Audio Off (Stereo)",
-      );
+  if (!silent && typeof showToast === "function") {
+    if (!enable) {
+      showToast("Spatial Audio Off (Stereo)");
+    } else if (isSpatialOn) {
+      showToast("Dolby Atmos Spatial Stage On");
+    } else {
+      showToast("Spatial Audio: On (Local MP3s par active hoga)");
     }
   }
+}
+
+window.__syncSpatialAudio = () => {
+  if (desiredSpatialOn) toggleSpatialAudio(true, true);
+};
+
 
   const ctxMenu =
     typeof contextMenu !== "undefined" && contextMenu
@@ -3248,10 +3249,10 @@ initSwipeAndHaptics();
     btn.className =
       "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:text-white hover:bg-white/10 transition text-left";
     btn.innerHTML = `<i class="ri-surround-sound-line text-sm text-cyan-400"></i><span>Spatial Audio (Atmos): Off</span>`;
-    btn.onclick = (e) => {
-      e.stopPropagation();
-      toggleSpatialAudio(!isSpatialOn);
-    };
+btn.onclick = (e) => {
+  e.stopPropagation();
+  toggleSpatialAudio(!desiredSpatialOn);
+};
     ctxMenu.appendChild(btn);
   }
 })();
@@ -5718,40 +5719,6 @@ function canonicalPrimaryArtist(artist = "") {
 
 function normalizeSongKey(title, artist) {
   return `${canonicalTitle(title)}__${canonicalPrimaryArtist(artist)}`;
-}
-
-const AUTOPLAY_BLOCK_WORDS = [
-  "bhakti",
-  "desh bhakti",
-  "bhajan",
-  "aarti",
-  "chalisa",
-  "mantra",
-  "kirtan",
-  "devotional",
-  "patriotic",
-  "mahadev",
-  "bhole",
-  "hanuman",
-  "khatu",
-  "shyam",
-  "thakur",
-  "hindu",
-  "rajput",
-  "brahman",
-  "yadav",
-  "gujjar",
-  "jaat vs",
-  "status",
-  "karaoke",
-  "instrumental",
-  "dj remix",
-  "nonstop",
-];
-
-function isOffTrackSong(track) {
-  const hay = `${track?.title || ""} ${track?.artist || ""} ${track?.writtenBy || ""}`.toLowerCase();
-  return AUTOPLAY_BLOCK_WORDS.some((w) => hay.includes(w));
 }
 
 function extractArtistsFromSong(song) {
