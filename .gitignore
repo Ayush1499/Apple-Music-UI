@@ -4,3 +4,6 @@
 *_story_card.png
 BonusPresets/
 *.jpeg
+.env
+.env.local
+config.local.js

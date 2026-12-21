@@ -4,10 +4,14 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="apple-touch-icon" href="./Apple_music_logo.webp" />
+
     <meta name="theme-color" content="#f4f4f7" media="(prefers-color-scheme: light)" />
-<meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)" />
     <meta
       name="apple-mobile-web-app-status-bar-style"
       content="black-translucent"
@@ -44,6 +48,34 @@
         -ms-touch-action: pan-x pan-y;
         overscroll-behavior-y: none;
         -webkit-text-size-adjust: 100%;
+      }
+
+      .gpu-wave-1,
+      .gpu-wave-2 {
+        will-change: transform, opacity;
+        transform: translateZ(0);
+      }
+
+      .apple-range {
+        cursor: pointer;
+      }
+
+      .lyrics-scroll {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+      }
+
+      .lyrics-scroll::-webkit-scrollbar {
+        width: 5px;
+      }
+
+      .lyrics-scroll::-webkit-scrollbar-track {
+        background: transparent;
+      }
+
+      .lyrics-scroll::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 999px;
       }
 
       @media (max-width: 768px) {
@@ -110,15 +142,13 @@
         ></div>
       </div>
 
-      <!-- Top Grabber Pill + Desktop Fullscreen Button -->
+      <!-- Top Grabber Pill + Desktop Fullscreen Button (Explicitly hidden) -->
       <header
-        class="w-full pt-3 pb-1 px-5 flex items-center justify-center relative z-30 shrink-0"
+        id="playerTopHeader"
+        class="hidden w-full pt-3 pb-1 px-5 items-center justify-center relative z-30 shrink-0"
       >
-        <div class="w-9 h-1 rounded-full bg-white/30"></div>
-
-        <div
-          class="hidden sm:flex items-center gap-2 text-white/60 absolute right-5 top-3"
-        >
+        <div id="topGrabberPill" class="w-9 h-1 rounded-full bg-white/30"></div>
+        <div class="hidden sm:flex items-center gap-2 text-white/60 absolute right-5 top-3">
           <button
             id="fullscreenBtn"
             class="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/15 hover:text-white flex items-center justify-center transition"
@@ -195,14 +225,6 @@
                   >
                     <span>Load Local MP3s...</span>
                     <i class="ri-folder-music-line text-white/60"></i>
-                  </button>
-                  <div class="my-1 border-t border-white/10"></div>
-                  <button
-                    id="copyTrackBtn"
-                    class="w-full px-3.5 py-2 text-left hover:bg-white/10 flex items-center justify-between transition"
-                  >
-                    <span>Copy Track Info</span>
-                    <span class="text-[10px] text-white/40">Ctrl+C</span>
                   </button>
                 </div>
               </div>
